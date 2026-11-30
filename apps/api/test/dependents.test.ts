@@ -107,6 +107,31 @@ describe('responsável e dependentes na API', () => {
     expect((await call('GET', '/me', 'pai:c1')).body).toMatchObject({ photo: null });
   });
 
+  it('responsável vê a foto do dependente menor mesmo sem autorização de imagem', async () => {
+    const { call } = await withEvent();
+    await register(call, 'pai:c1');
+    const { id } = await addDependent(call, 'pai:c1');
+    const photo = 'data:image/webp;base64,AAAA';
+    const me = (await call('POST', `/dependents/${id}/photo`, 'pai:c1', { photo })).body as MeResponse;
+    const key = me.dependents[0]?.photo ?? '';
+    expect((await call('GET', `/photos/${key}`, 'pai:c1')).body).toEqual({ photo });
+    await register(call, 'outro:c3');
+    expect((await call('GET', `/photos/${key}`, 'outro:c3')).body).toEqual({ photo: null });
+  });
+
+  it('responsável põe o Player ID depois no dependente cadastrado sem ele', async () => {
+    const { call } = await withEvent();
+    await register(call, 'pai:c1');
+    await register(call, 'mae:c2');
+    const { id } = await addDependent(call, 'pai:c1');
+    expect((await call('POST', `/dependents/${id}/player-id`, 'mae:c2', { playerId: '200009' })).status).toBe(403);
+    const me = (await call('POST', `/dependents/${id}/player-id`, 'pai:c1', { playerId: '200009' })).body as MeResponse;
+    expect(me.dependents[0]?.playerId).toBe('200009');
+    expect(await call('POST', `/dependents/${id}/player-id`, 'pai:c1', { playerId: '200010' })).toMatchObject({
+      status: 409, body: { error: 'player_id_set' },
+    });
+  });
+
   it('ADM vê de quem o jogador é dependente (lista e detalhe)', async () => {
     const { call } = await withEvent();
     await register(call, 'pai:c1');

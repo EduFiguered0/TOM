@@ -93,15 +93,15 @@ export class PhotoService {
   }
 
   /**
-   * A imagem só abre se a chave ainda é a foto atual do dono e a foto ainda pode aparecer (o dono sempre vê a sua):
-   * trocar, remover ou retirar a autorização corta o acesso na hora, mesmo de quem já tinha a chave.
+   * A imagem só abre se a chave ainda é a foto atual do dono e a foto ainda pode aparecer (o dono e o responsável
+   * dele sempre veem): trocar, remover ou retirar a autorização corta o acesso na hora, mesmo de quem já tinha a chave.
    */
   async read(photoId: string, viewerAccountId: string): Promise<string | null> {
     const stored = await this.deps.photos.get(photoId);
     if (!stored) return null;
     const owner = await this.deps.accounts.byId(stored.owner);
     if (owner?.photoId !== photoId) return null;
-    if (viewerAccountId === owner.id) return stored.dataUrl;
+    if (viewerAccountId === owner.id || viewerAccountId === owner.guardianId) return stored.dataUrl;
     return visiblePhoto(owner, this.deps.clock.now()) === photoId ? stored.dataUrl : null;
   }
 }

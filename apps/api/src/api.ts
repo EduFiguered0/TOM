@@ -811,6 +811,15 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
       },
     },
     {
+      method: 'POST', path: new RegExp(`${DEPENDENT}/player-id$`),
+      handle: async ({ request, identity, params: [id = ''] }) => {
+        const { playerId } = parsePlayerIdRequest(jsonBody(request));
+        const { guardian } = await asDependent(identity, id);
+        await accounts.claimDependentPlayerId(identity, id, playerId);
+        return { status: 200, body: await me(guardian) };
+      },
+    },
+    {
       method: 'POST', path: new RegExp(`${DEPENDENT}/image-consent$`),
       handle: async ({ request, identity, params: [id = ''] }) => {
         const { consent } = parseImageConsentRequest(jsonBody(request));

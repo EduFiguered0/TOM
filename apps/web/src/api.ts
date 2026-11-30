@@ -86,7 +86,10 @@ export const createApi = (session: Session, base = '/api', fetchFn: typeof fetch
     /** Dependente: mesmas ações do jogador, pelo responsável. */
     dependent: (accountId: string) => {
       const base = `/dependents/${encodeURIComponent(accountId)}`;
-      return player({ join: `${base}/join`, event: `${base}/event`, round: `${base}/round`, report: `${base}/round/report`, photo: `${base}/photo`, consent: `${base}/image-consent` });
+      return {
+        ...player({ join: `${base}/join`, event: `${base}/event`, round: `${base}/round`, report: `${base}/round/report`, photo: `${base}/photo`, consent: `${base}/image-consent` }),
+        claimPlayerId: (playerId: string) => call<MeResponse>('POST', `${base}/player-id`, { playerId }),
+      };
     },
     createDependent: (request: CreateDependentRequest) => call<MeResponse>('POST', '/dependents', request),
     removeDependent: (accountId: string) => call<MeResponse>('POST', `/dependents/${encodeURIComponent(accountId)}/remove`),

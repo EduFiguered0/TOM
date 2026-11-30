@@ -62,6 +62,38 @@ const AddDependent = ({ api, onSaved, onCancel }: { api: Api; onSaved: (me: MeRe
   );
 };
 
+/** Jogador cadastrado sem Player ID: o responsável informa depois (para trocar, só o ADM). */
+const DependentPlayerId = ({ dependent, api, onSaved }: { dependent: DependentDto; api: Api; onSaved: (me: MeResponse) => void }) => {
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.dependent(dependent.id).claimPlayerId(value.trim());
+      if (result.ok) onSaved(result.body);
+      else setError(result.error.message);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form class="m-0 flex flex-col gap-2" onSubmit={(e) => { void submit(e); }}>
+      <label class={label}>Player ID de {dependent.profile.firstName} (obrigatório para jogar)
+        <input class={input} inputmode="numeric" required value={value} onInput={(e) => { setValue(e.currentTarget.value); }} />
+      </label>
+      <button type="submit" class={ghost} disabled={busy}>{busy ? 'Salvando…' : 'Salvar Player ID'}</button>
+      <Feedback message={error ? { ok: false, text: error } : null} />
+    </form>
+  );
+};
+
 /** Um jogador da conta: dados, foto e remover (com confirmação). */
 const DependentItem = ({ dependent, api, onSaved }: { dependent: DependentDto; api: Api; onSaved: (me: MeResponse) => void }) => {
   const [confirming, setConfirming] = useState(false);
@@ -90,6 +122,7 @@ const DependentItem = ({ dependent, api, onSaved }: { dependent: DependentDto; a
         <b class="text-lg">{name}</b>
         <span class={muted}>{dependent.playerId ? `Player ID ${dependent.playerId}` : 'sem Player ID'}</span>
       </div>
+      {!dependent.playerId && <DependentPlayerId dependent={dependent} api={api} onSaved={onSaved} />}
       <PhotoCard me={dependent} api={api.dependent(dependent.id)} onSaved={onSaved} dependent />
       {confirming ? (
         <div class="flex flex-col gap-2 rounded-xl border border-dashed border-warn p-3">

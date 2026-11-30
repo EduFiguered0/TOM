@@ -448,6 +448,16 @@ export class AccountService {
     ));
   }
 
+  /** Jogador cadastrado sem Player ID: o responsável informa depois. Para trocar, só o ADM. */
+  async claimDependentPlayerId(identity: Identity, accountId: string, playerId: string): Promise<Account> {
+    const value = validated(() => toPlayerId(playerId));
+    await this.ownDependent(identity, accountId);
+    return this.execute(accountId, (current) => {
+      if (current.playerId) throw new CommandRejected('player_id_set', 'O Player ID deste jogador já está cadastrado. Para trocar, procure o ADM.');
+      return { actor: self(identity), account: { ...current, playerId: value }, data: { type: 'player_id_claimed', playerId: value } };
+    });
+  }
+
   /** Menor: o responsável autoriza (ou não) mostrar a foto do jogador nas mesas. */
   async setDependentImageConsent(identity: Identity, accountId: string, consent: boolean): Promise<Account> {
     await this.ownDependent(identity, accountId);
