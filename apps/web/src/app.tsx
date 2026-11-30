@@ -8,6 +8,7 @@ import { Login } from './screens/login.js';
 import { Register } from './screens/register.js';
 import { AdminShell } from './admin/admin-shell.js';
 import type { PendingJoin } from './pending-join.js';
+import { needsJoinChooser } from './players.js';
 import { STORE } from './public/store.js';
 import { bigPrimary, card, muted, page } from './ui.js';
 
@@ -31,11 +32,15 @@ export const App = ({ cognito, session, api, google, loginError, pendingJoin, pe
   const [eventRefresh, setEventRefresh] = useState(0);
   const [inviteNotice, setInviteNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
+  /** QR de quem tem jogadores na conta: a tela pergunta quem vai jogar. */
+  const [joinChoice, setJoinChoice] = useState<string | null>(null);
+
   // Fim do caminho do QR: logado e com cadastro completo (com Player ID), a inscrição acontece sozinha.
   useEffect(() => {
     if (screen.name !== 'home') return;
     const code = pendingJoin.takeIfReady(screen.me);
     if (!code) return;
+    if (needsJoinChooser(screen.me)) { setJoinChoice(code); return; }
     void api.joinEvent(code)
       .then((result) => { setJoinError(result.ok ? null : result.error.message); setEventRefresh((n) => n + 1); })
       .catch((e: unknown) => { setJoinError((e as Error).message); });
@@ -44,7 +49,8 @@ export const App = ({ cognito, session, api, google, loginError, pendingJoin, pe
   // Fim do caminho do convite de juiz: com Player ID e nome conferido, aceita sozinho.
   useEffect(() => {
     if (screen.name !== 'home') return;
-    const code = pendingInvite.takeIfReady(screen.me);
+    // O juiz é a própria conta: os dependentes não contam.
+    const code = pendingInvite.takeIfReady({ playerId: screen.me.playerId, nameReviewed: screen.me.nameReviewed });
     if (!code) return;
     void api.acceptInvite(code)
       .then((result) => {
@@ -88,7 +94,8 @@ export const App = ({ cognito, session, api, google, loginError, pendingJoin, pe
       {screen.name === 'register' && <Register api={api} onRegistered={(me) => { setScreen({ name: 'home', me }); }} />}
       {screen.name === 'device' && <Device api={api} onActivated={(me) => { setScreen({ name: 'home', me }); }} onCancel={signOut} />}
       {screen.name === 'home' && (
-        <Home me={screen.me} api={api} onSignOut={signOut} onChanged={(me) => { setScreen({ name: 'home', me }); }} joinError={joinError} eventRefresh={eventRefresh} onRejoined={() => { setJoinError(null); }} notice={inviteNotice} />
+        <Home me={screen.me} api={api} onSignOut={signOut} onChanged={(me) => { setScreen({ name: 'home', me }); }} joinError={joinError} eventRefresh={eventRefresh} onRejoined={() => { setJoinError(null); }} notice={inviteNotice}
+          joinChoice={joinChoice} onJoinChosen={(error) => { setJoinChoice(null); setJoinError(error); setEventRefresh((n) => n + 1); }} />
       )}
       {screen.name === 'error' && (
         <section class={card}>

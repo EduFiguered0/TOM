@@ -32,6 +32,10 @@ export const scoreOptions = (bestOf: 1 | 3): [number, number][] => {
   });
 };
 
+/** Com mais de um jogador no celular, a confirmação diz de quem é o resultado. */
+export const confirmText = (name: string | null, table: number, label: string): string =>
+  name ? `Confirmar o resultado de ${name}, mesa ${String(table)}: ${label}?` : `Confirmar o resultado da mesa ${String(table)}: ${label}?`;
+
 export const describeReport = (report: ReportDto): string =>
   report.kind === 'intentional_draw' ? 'Intentional draw (ID)'
     : report.own > report.opponent ? 'Ganhei' : report.own < report.opponent ? 'Perdi' : 'Empate';

@@ -1,6 +1,6 @@
 import type { SeatDto } from '@tom/contracts';
 import { describe, expect, it } from 'vitest';
-import { describeReport, reportOptions, seatMessage } from '../src/round/round.js';
+import { confirmText, describeReport, reportOptions, seatMessage } from '../src/round/round.js';
 
 type TableSeat = Extract<SeatDto, { kind: 'table' }>;
 const seat = (over: Partial<TableSeat>): TableSeat => ({
@@ -21,6 +21,13 @@ describe('opções de reporte', () => {
     expect(describeReport({ kind: 'score', own: 1, opponent: 2 })).toBe('Perdi');
     expect(describeReport({ kind: 'score', own: 1, opponent: 1 })).toBe('Empate');
     expect(describeReport({ kind: 'intentional_draw' })).toBe('Intentional draw (ID)');
+  });
+});
+
+describe('confirmação do reporte', () => {
+  it('com o nome do jogador quando o celular tem mais de um', () => {
+    expect(confirmText('João Silva', 12, 'Ganhei')).toBe('Confirmar o resultado de João Silva, mesa 12: Ganhei?');
+    expect(confirmText(null, 12, 'Ganhei')).toBe('Confirmar o resultado da mesa 12: Ganhei?');
   });
 });
 
