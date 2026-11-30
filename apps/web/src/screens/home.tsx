@@ -1,6 +1,8 @@
 import type { MeResponse } from '@tom/contracts';
 import type { Api } from '../api.js';
 import { card, cardWarn, Feedback, muted, textButton, title } from '../ui.js';
+import { isMinor } from '../flow.js';
+import { DependentsCard } from './dependents.js';
 import { MyEventCard } from './my-event.js';
 import { NameReviewCard } from './name-review.js';
 import { AdminChangesCard } from './player-edit.js';
@@ -45,5 +47,6 @@ export const Home = ({ me, api, onSignOut, onChanged, joinError, eventRefresh, o
     {me.judge && <p class={muted}>Juiz da equipe. Você não está escalado no evento atual.</p>}
     <button type="button" class={textButton} onClick={onSignOut}>Sair deste dispositivo</button>
   </section>
+  {me.role === 'player' && !isMinor(me.profile.birthYear) && <DependentsCard me={me} api={api} onChanged={onChanged} />}
   </>
 );
