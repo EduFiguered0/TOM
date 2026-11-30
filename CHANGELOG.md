@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.8.0](https://github.com/EduFiguered0/TOM/compare/v0.7.0...v0.8.0) (2026-11-30)
+
+
+### Novidades
+
+* **api:** rotas do responsável pelos dependentes (cadastro, inscrição, rodada, reporte, foto) ([3a2bab5](https://github.com/EduFiguered0/TOM/commit/3a2bab5c65b77e0d985dd04832f2b67ad677851e))
+* **conta:** e-mail opcional só para dependente sem login, responsável e onBehalfOf no modelo ([6e98ffb](https://github.com/EduFiguered0/TOM/commit/6e98ffb380b415ea1c99c228a8d455242ebd3d80))
+* **conta:** responsável cadastra, lista, remove e age pelos dependentes ([dc6fac2](https://github.com/EduFiguered0/TOM/commit/dc6fac283689f024a685298418d5a5ab194871ab))
+* **inscrição:** responsável inscreve dependente; juiz do evento não ([e5c87bf](https://github.com/EduFiguered0/TOM/commit/e5c87bfe613b834d25b52bfb8ddea429c1c413bc))
+* landing de ingressos GoodGame (OTS Championship) ([ae48ecf](https://github.com/EduFiguered0/TOM/commit/ae48ecf1110df21b6ec777ed90acc14bab40dee2))
+* **landing:** API de cadastro e liberação do checkout com registro de intenção ([c481a37](https://github.com/EduFiguered0/TOM/commit/c481a3706e2164569ea784ff0e06e55d4a4aceba))
+* **landing:** domínio de lead, origem, eventos e termos versionados ([72aaf0c](https://github.com/EduFiguered0/TOM/commit/72aaf0c416662fb7833c9ede4a0ae4425c449b73))
+* **landing:** repositório DynamoDB de leads, consentimentos e intenções ([0910eca](https://github.com/EduFiguered0/TOM/commit/0910eca7b8088d2391e83df3a8a255ce832a6179))
+* **landing:** script de publicação e documentação ([8c7dc06](https://github.com/EduFiguered0/TOM/commit/8c7dc06159f7dcd860a2886e54cda45fa9d1e695))
+* **landing:** site da landing com cadastro e termos ([99e233c](https://github.com/EduFiguered0/TOM/commit/99e233c59fa8092b2efe3313aa8758d47b12ad1a))
+* **landing:** stack AWS da landing (tabela, API, cliente de login e CloudFront) ([e42b781](https://github.com/EduFiguered0/TOM/commit/e42b781412e763868631033ddb3454f20fea95fc))
+* responsável com dependentes (pai com filhos num celular só) ([dc93008](https://github.com/EduFiguered0/TOM/commit/dc930080dae59e7298faebbda7fda5011d1505de))
+* **round:** jogador reporta empate ([45e9d13](https://github.com/EduFiguered0/TOM/commit/45e9d133eb8dde9eb01c7d083b191023faa2a3ca))
+* **round:** jogador reporta empate ([418b1f9](https://github.com/EduFiguered0/TOM/commit/418b1f9d91b39cea38038dd7a094ff649b6e1985))
+* **web:** responsável cadastra jogadores (Meus jogadores) ([0eae79f](https://github.com/EduFiguered0/TOM/commit/0eae79fb28fcf593a714a3745d503e116ee6e9bd))
+* **web:** um cartão por jogador no celular e QR pergunta quem vai jogar ([7f3bbff](https://github.com/EduFiguered0/TOM/commit/7f3bbff4a1fa18e60109df45cbb5fc5b1cca59e1))
+
+
+### Correções
+
+* **dependentes:** responsável vê a foto do filho e informa o Player ID depois ([9d1c885](https://github.com/EduFiguered0/TOM/commit/9d1c885d53a06c4f3f0b3d6c23fd12f7768f19f1))
+* **landing:** leituras consistentes, corrida no 1º acesso, intenção sem sobrescrever cadastro, TTL dos consentimentos e loop de login ([3fdc963](https://github.com/EduFiguered0/TOM/commit/3fdc963e427b96b4b4d252b20c19c1285cf22c60))
+
 ## [0.7.0](https://github.com/EduFiguered0/TOM/compare/v0.6.0...v0.7.0) (2026-11-17)
 
 
