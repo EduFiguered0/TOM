@@ -130,18 +130,7 @@ export class DynamoAccountRepository implements AccountRepository {
         ExpressionAttributeValues: { ':me': account.id },
       },
     }));
-    const eventPuts = events.map((event) => ({
-      Put: {
-        TableName: this.tableName,
-        Item: {
-          pk: accountKey(account.id).pk,
-          sk: `event#${event.at.toISOString()}#${event.id}`,
-          type: event.type,
-          event: { ...event, at: event.at.toISOString() },
-          expiresAt: Math.floor(event.at.getTime() / 1000) + this.retentionSeconds,
-        },
-      },
-    }));
+    const eventPuts = events.map((event) => this.eventPut(event));
 
     try {
       await this.client.send(new TransactWriteCommand({ TransactItems: [accountPut, ...lockPuts, ...lockDeletes, ...eventPuts] }));
@@ -156,6 +145,52 @@ export class DynamoAccountRepository implements AccountRepository {
       throw error;
     }
     return version;
+  }
+
+  async remove(id: string, events: readonly IdentityEvent[], expectedVersion: number): Promise<void> {
+    const current = await this.get(id);
+    if (!current || current.version !== expectedVersion) {
+      throw new ConcurrencyError(`Versão esperada ${String(expectedVersion)}, atual ${String(current?.version ?? 0)}`);
+    }
+    const accountDelete = {
+      Delete: {
+        TableName: this.tableName,
+        Key: accountKey(id),
+        ConditionExpression: 'version = :expected',
+        ExpressionAttributeValues: { ':expected': expectedVersion },
+      },
+    };
+    const lockDeletes = locksOf(current.account).map((lock) => ({
+      Delete: {
+        TableName: this.tableName,
+        Key: lockKey(lock),
+        ConditionExpression: 'attribute_not_exists(pk) OR accountId = :me',
+        ExpressionAttributeValues: { ':me': id },
+      },
+    }));
+    try {
+      await this.client.send(new TransactWriteCommand({ TransactItems: [accountDelete, ...lockDeletes, ...events.map((e) => this.eventPut(e))] }));
+    } catch (error) {
+      if (error instanceof TransactionCanceledException && error.CancellationReasons?.[0]?.Code === 'ConditionalCheckFailed') {
+        throw new ConcurrencyError('Conta alterada por outra gravação');
+      }
+      throw error;
+    }
+  }
+
+  private eventPut(event: IdentityEvent) {
+    return {
+      Put: {
+        TableName: this.tableName,
+        Item: {
+          pk: accountKey(event.accountId).pk,
+          sk: `event#${event.at.toISOString()}#${event.id}`,
+          type: event.type,
+          event: { ...event, at: event.at.toISOString() },
+          expiresAt: Math.floor(event.at.getTime() / 1000) + this.retentionSeconds,
+        },
+      },
+    };
   }
 
   private async item(key: Record<string, string>) {

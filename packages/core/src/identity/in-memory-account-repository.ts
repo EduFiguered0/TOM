@@ -48,6 +48,16 @@ export class InMemoryAccountRepository implements AccountRepository {
     return Promise.resolve(version);
   }
 
+  remove(id: string, events: readonly IdentityEvent[], expectedVersion: number): Promise<void> {
+    const current = this.accounts.get(id)?.version ?? 0;
+    if (current !== expectedVersion) {
+      return Promise.reject(new ConcurrencyError(`Versão esperada ${String(expectedVersion)}, atual ${String(current)}`));
+    }
+    this.accounts.delete(id);
+    this.events.push(...events);
+    return Promise.resolve();
+  }
+
   private find(match: (account: Account) => boolean): Promise<AccountRecord | null> {
     const found = [...this.accounts.values()].find((r) => match(r.account));
     return Promise.resolve(found ? structuredClone(found) : null);

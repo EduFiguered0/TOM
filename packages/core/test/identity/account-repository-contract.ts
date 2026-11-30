@@ -61,6 +61,18 @@ export const accountRepositoryContract = (name: string, create: () => AccountRep
       expect((await repo.get(d2.id))?.account).toEqual(d2);
     });
 
+    it('remove apaga a conta e libera e-mail e Player ID; versão errada é recusada', async () => {
+      const repo = create();
+      const a = account(uniquePlayerId());
+      await repo.save(a, [registered(a)], 0);
+      await expect(repo.remove(a.id, [], 2)).rejects.toThrow(ConcurrencyError);
+      await repo.remove(a.id, [], 1);
+      expect(await repo.get(a.id)).toBeNull();
+      expect(await repo.findByEmail(a.email ?? '')).toBeNull();
+      const b = { ...account(a.playerId), email: a.email };
+      expect(await repo.save(b, [registered(b)], 0)).toBe(1);
+    });
+
     it('conta sem responsável e sem e-mail é recusada no save', async () => {
       const repo = create();
       const a: Account = { ...account(), email: null };
