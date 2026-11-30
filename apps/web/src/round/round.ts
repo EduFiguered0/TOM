@@ -6,10 +6,11 @@ export interface ReportOption {
   tone: 'win' | 'loss' | 'draw';
 }
 
-/** O jogador só diz se ganhou ou perdeu: o TOM não recebe placar. O servidor confere com o reporte do oponente. */
+/** O jogador só diz se ganhou, perdeu ou empatou: o TOM não recebe placar. O servidor confere com o reporte do oponente. */
 export const reportOptions = (): ReportOption[] => [
   { label: 'Ganhei', report: { kind: 'score', own: 1, opponent: 0 }, tone: 'win' },
   { label: 'Perdi', report: { kind: 'score', own: 0, opponent: 1 }, tone: 'loss' },
+  { label: 'Empate', report: { kind: 'score', own: 0, opponent: 0 }, tone: 'draw' },
 ];
 
 /** Placares possíveis do ponto de vista de um jogador (regra do servidor: ninguém passa da vitória, total ≤ melhor de). */
