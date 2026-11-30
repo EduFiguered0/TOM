@@ -1,6 +1,6 @@
 import { ConcurrencyError } from '../shared/concurrency-error.js';
 import type { PlayerId } from '../shared/player-id.js';
-import type { Account, IdentityEvent } from './account.js';
+import { followsEmailRule, InvalidAccountError, type Account, type IdentityEvent } from './account.js';
 import { AccountConflictError, PlayerIdTakenError, type AccountRecord, type AccountRepository } from './account-repository.js';
 
 /** Implementação de referência da porta; usada em testes e desenvolvimento local. */
@@ -29,12 +29,13 @@ export class InMemoryAccountRepository implements AccountRepository {
   }
 
   save(account: Account, events: readonly IdentityEvent[], expectedVersion: number): Promise<number> {
+    if (!followsEmailRule(account)) return Promise.reject(new InvalidAccountError('Conta sem e-mail só para dependente sem login'));
     const current = this.accounts.get(account.id)?.version ?? 0;
     if (current !== expectedVersion) {
       return Promise.reject(new ConcurrencyError(`Versão esperada ${String(expectedVersion)}, atual ${String(current)}`));
     }
     const others = [...this.accounts.values()].map((r) => r.account).filter((a) => a.id !== account.id);
-    if (others.some((a) => a.email === account.email || a.logins.some((l) => account.logins.includes(l)))) {
+    if (others.some((a) => (account.email !== null && a.email === account.email) || a.logins.some((l) => account.logins.includes(l)))) {
       return Promise.reject(new AccountConflictError('Login ou e-mail já pertence a outra conta'));
     }
     const { playerId } = account;

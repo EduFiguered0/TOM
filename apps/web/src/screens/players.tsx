@@ -128,7 +128,7 @@ export const PlayersTab = ({ api }: { api: Api }) => {
                     onClick={() => { select(r); }}>
                     <td class={`${cell} tabular-nums`}>{r.playerId ?? <span class="text-muted">sem Player ID</span>}</td>
                     <td class={cell}>{r.firstName}</td>
-                    <td class={cell}>{r.email}</td>
+                    <td class={cell}>{r.email ?? 'sem e-mail'}</td>
                     <td class={`${cell} tabular-nums`}>{r.phone ?? ''}</td>
                   </tr>
                 ))}
@@ -149,7 +149,7 @@ export const PlayersTab = ({ api }: { api: Api }) => {
             {open.photo && (
               <button type="button" class={`${ghost} self-start text-error`} disabled={busy} onClick={removePhoto}>Remover foto</button>
             )}
-            <p class="m-0 text-sm text-muted">{open.playerId ?? 'sem Player ID'} · {open.email}{open.phone ? ` · ${open.phone}` : ''}</p>
+            <p class="m-0 text-sm text-muted">{open.playerId ?? 'sem Player ID'} · {open.email ?? 'sem e-mail'}{open.phone ? ` · ${open.phone}` : ''}</p>
             {editing
               ? <PlayerEditor player={editing} api={api} onSaved={saved} onCancel={() => { setEditing(null); }} />
               : <button type="button" class={`${ghost} self-start`} disabled={busy} onClick={edit}>Editar dados</button>}

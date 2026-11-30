@@ -2,6 +2,7 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { GetCommand, ScanCommand, TransactWriteCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import {
   AccountConflictError,
+  assertEmailRule,
   ConcurrencyError,
   PlayerIdTakenError,
   splitName,
@@ -40,7 +41,7 @@ const lockId = (lock: Lock) => `${lock.kind}#${lock.value}`;
 
 const locksOf = (account: Account): Lock[] => [
   ...account.logins.map((value) => ({ kind: 'login' as const, value })),
-  { kind: 'email', value: account.email },
+  ...(account.email === null ? [] : [{ kind: 'email' as const, value: account.email }]),
   ...(account.playerId ? [{ kind: 'playerId' as const, value: account.playerId }] : []),
 ];
 
@@ -92,6 +93,7 @@ export class DynamoAccountRepository implements AccountRepository {
   }
 
   async save(account: Account, events: readonly IdentityEvent[], expectedVersion: number): Promise<number> {
+    assertEmailRule(account);
     const current = await this.get(account.id);
     if ((current?.version ?? 0) !== expectedVersion) {
       throw new ConcurrencyError(`Versão esperada ${String(expectedVersion)}, atual ${String(current?.version ?? 0)}`);

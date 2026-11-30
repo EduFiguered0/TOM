@@ -170,7 +170,7 @@ const toPlayerRow = (account: Account): PlayerRowDto => ({
   id: account.id,
   playerId: account.playerId,
   firstName: account.profile.firstName,
-  email: maskEmail(account.email),
+  email: account.email === null ? null : maskEmail(account.email),
   phone: maskPhone(account.profile.phone),
   photo: visiblePhoto(account, new Date()),
 });

@@ -17,8 +17,10 @@ export type PlayerField = 'firstName' | 'lastName' | 'birthYear' | 'phone' | 'pl
 
 export interface Account {
   id: string;
-  /** E-mail verificado, em minúsculas: uma conta por e-mail. */
-  email: string;
+  /** E-mail em minúsculas: uma conta por e-mail. null só em dependente sem login (`assertEmailRule`). */
+  email: string | null;
+  /** Conta do responsável que cadastrou ou ligou esta; ausente/null = conta independente. */
+  guardianId?: string | null;
   /** Logins do Cognito (`sub`) ligados à conta: e-mail e senha, Google. */
   logins: string[];
   /**
@@ -63,7 +65,11 @@ export type IdentityEventData =
   /** O ADM corrigiu dados do jogador. */
   | { type: 'player_edited'; fields: PlayerField[] }
   /** O jogador viu o aviso das correções do ADM. */
-  | { type: 'admin_changes_seen' };
+  | { type: 'admin_changes_seen' }
+  /** O responsável cadastrou este jogador na conta dele (consentimento dado por ele). */
+  | { type: 'dependent_created'; guardianId: string }
+  /** O responsável removeu o jogador. */
+  | { type: 'dependent_removed'; guardianId: string };
 
 /** Fato gravado junto com a conta, para auditoria. */
 export type IdentityEvent = IdentityEventData & {
@@ -71,6 +77,21 @@ export type IdentityEvent = IdentityEventData & {
   accountId: string;
   at: Date;
   actor: Actor;
+};
+
+/** Conta que fere uma regra de integridade (ex.: sem e-mail fora do caso de dependente sem login). */
+export class InvalidAccountError extends Error {
+  override name = 'InvalidAccountError';
+}
+
+/** E-mail opcional só para dependente sem login: com responsável e nenhum login. */
+export const followsEmailRule = (account: Account): boolean =>
+  account.email !== null || (!!account.guardianId && account.logins.length === 0);
+
+export const assertEmailRule = (account: Account): void => {
+  if (!followsEmailRule(account)) {
+    throw new InvalidAccountError('Conta sem e-mail só para dependente sem login');
+  }
 };
 
 /** E-mail como chave da conta: sem espaços e em minúsculas. */

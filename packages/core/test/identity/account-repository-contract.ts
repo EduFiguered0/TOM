@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AccountConflictError,
   ConcurrencyError,
+  InvalidAccountError,
   PlayerIdTakenError,
   toPlayerId,
   type Account,
@@ -47,7 +48,30 @@ export const accountRepositoryContract = (name: string, create: () => AccountRep
       const expected = { account: a, version: 1 };
       expect(await repo.get(a.id)).toEqual(expected);
       expect(await repo.findByLogin(a.logins[0] ?? '')).toEqual(expected);
-      expect(await repo.findByEmail(a.email)).toEqual(expected);
+      expect(await repo.findByEmail(a.email ?? '')).toEqual(expected);
+    });
+
+    it('conta sem e-mail não cria trava de e-mail; dois dependentes sem e-mail convivem', async () => {
+      const repo = create();
+      const guardian = account();
+      const dependent = (): Account => ({ ...account(), email: null, logins: [], activeSession: null, guardianId: guardian.id });
+      const [d1, d2] = [dependent(), dependent()];
+      expect(await repo.save(d1, [registered(d1)], 0)).toBe(1);
+      expect(await repo.save(d2, [registered(d2)], 0)).toBe(1);
+      expect((await repo.get(d2.id))?.account).toEqual(d2);
+    });
+
+    it('conta sem responsável e sem e-mail é recusada no save', async () => {
+      const repo = create();
+      const a: Account = { ...account(), email: null };
+      await expect(repo.save(a, [registered(a)], 0)).rejects.toThrow(InvalidAccountError);
+      expect(await repo.get(a.id)).toBeNull();
+    });
+
+    it('dependente com login e sem e-mail é recusado no save', async () => {
+      const repo = create();
+      const a: Account = { ...account(), email: null, guardianId: randomUUID() };
+      await expect(repo.save(a, [registered(a)], 0)).rejects.toThrow(InvalidAccountError);
     });
 
     it('recusa versão desatualizada (inclusive cadastro duplicado)', async () => {

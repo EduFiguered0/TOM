@@ -36,7 +36,8 @@ export const displayName = ({ firstName, lastName }: { firstName: string; lastNa
 /** Conta como o ADM vê ao desfazer um vínculo de Player ID. */
 export interface AccountResponse {
   id: string;
-  email: string;
+  /** null: dependente sem login (cadastrado pelo responsável). */
+  email: string | null;
   profile: ProfileDto;
   playerId: string | null;
   /** Juiz da equipe (marcado pelo ADM). */
@@ -342,8 +343,8 @@ export interface PlayerRowDto {
   playerId: string | null;
   /** Só o primeiro nome. */
   firstName: string;
-  /** `duk•••@gmail.com`. */
-  email: string;
+  /** `duk•••@gmail.com`; null: dependente sem login. */
+  email: string | null;
   /** `•••• 1234`; null sem telefone. */
   phone: string | null;
   /** Chave da foto visível; null sem foto (ou menor sem autorização). */

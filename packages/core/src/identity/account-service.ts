@@ -328,7 +328,7 @@ export class AccountService {
       ? () => true
       : /^\d+$/.test(text)
         ? (a: Account) => a.playerId?.startsWith(text) === true
-        : (a: Account) => fold(fullName(a.profile)).includes(wanted) || a.email.includes(text.toLowerCase());
+        : (a: Account) => fold(fullName(a.profile)).includes(wanted) || a.email?.includes(text.toLowerCase());
     return byName((await this.deps.accounts.all()).filter(match)).slice(0, PLAYERS_LIMIT);
   }
 

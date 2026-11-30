@@ -187,7 +187,7 @@ export const RegistrationsTable = ({ api, event, registrations }: { api: Api; ev
         <ul class="m-0 flex max-h-32 flex-col gap-1 overflow-y-auto p-0 text-sm">
           {found.map((a) => (
             <li key={a.id} class="flex items-center justify-between gap-2">
-              <span>{a.firstName} · {a.email} · {a.playerId ?? 'sem Player ID'}</span>
+              <span>{a.firstName} · {a.email ?? 'sem e-mail'} · {a.playerId ?? 'sem Player ID'}</span>
               <button type="button" class={action} disabled={busy} onClick={() => { void run(() => api.addRegistration(event.id, a.id)); }}>Inscrever</button>
             </li>
           ))}
