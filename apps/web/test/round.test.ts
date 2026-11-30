@@ -8,10 +8,11 @@ const seat = (over: Partial<TableSeat>): TableSeat => ({
 });
 
 describe('opções de reporte', () => {
-  it('só Ganhei ou Perdi: o TOM não recebe placar', () => {
+  it('Ganhei, Perdi ou Empate: o TOM não recebe placar', () => {
     expect(reportOptions()).toEqual([
       { label: 'Ganhei', report: { kind: 'score', own: 1, opponent: 0 }, tone: 'win' },
       { label: 'Perdi', report: { kind: 'score', own: 0, opponent: 1 }, tone: 'loss' },
+      { label: 'Empate', report: { kind: 'score', own: 0, opponent: 0 }, tone: 'draw' },
     ]);
   });
 

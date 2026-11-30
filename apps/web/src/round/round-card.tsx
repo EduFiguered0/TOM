@@ -100,7 +100,7 @@ export const RoundCard = ({ api, me }: { api: Api; me: { photo: string | null; n
       {seat.myReport && <p class={muted}>Resultado enviado: <b class="text-text">{describeReport(seat.myReport)}</b>. Para corrigir, chame o juiz.</p>}
 
       {canReport && !choice && round.bestOf && (
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-3 gap-2">
           {reportOptions().map((o) => (
             <button key={o.label} type="button" class={`rounded-lg px-2 py-3 font-semibold ${REPORT[o.tone]}`} onClick={() => { setChoice(o); setError(null); }}>{o.label}</button>
           ))}
