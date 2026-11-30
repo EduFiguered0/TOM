@@ -255,3 +255,24 @@ describe('alterações simultâneas na inscrição', () => {
     expect(await service.history(actors.admin, 'ana')).toEqual([]);
   });
 });
+
+describe('responsável e dependentes', () => {
+  /** O principal que `AccountService.actingAs` devolve: o dependente, agindo pelo responsável. */
+  const asDependent = (child: Principal, guardian: Principal): Principal => ({ ...child, guardian: guardian.account });
+
+  it('responsável inscreve o dependente pelo QR', async () => {
+    const { service, accounts, code } = await setup();
+    const pai = await account(accounts, 'pai', null);
+    const joao = await account(accounts, 'joao', '200001');
+    const { registration } = await service.join(asDependent(joao, pai), code);
+    expect(registration).toMatchObject({ accountId: 'joao', playerId: '200001', by: 'self' });
+  });
+
+  it('responsável juiz do evento não inscreve dependente', async () => {
+    const { service, accounts, events, event, code } = await setup();
+    const pai = await account(accounts, 'pai', '100009', true);
+    const joao = await account(accounts, 'joao', '200001');
+    await events.update(actors.admin, event.id, { judges: ['pai'] });
+    await rejects(service.join(asDependent(joao, pai), code), 'forbidden', 'Você é juiz deste evento');
+  });
+});

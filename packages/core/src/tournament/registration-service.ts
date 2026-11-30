@@ -22,6 +22,10 @@ function requireAdmin(actor: Actor | null): asserts actor is Actor {
   if (actor?.role !== 'admin') throw new CommandRejected('forbidden', 'Só o ADM pode executar esta ação');
 }
 
+/** Juiz do evento não se inscreve, nem inscreve dependente (quem está no celular é o responsável). */
+const isJudgeOf = (event: TournamentEvent, { account, guardian }: Principal): boolean =>
+  event.judges.includes(account.id) || (guardian !== undefined && event.judges.includes(guardian.id));
+
 const closed = () => new CommandRejected('event_state', 'Inscrições encerradas');
 const removedRejection = () => new CommandRejected('forbidden', 'Sua inscrição foi removida, procure o ADM');
 const judgeRejection = () => new CommandRejected('forbidden', 'Você é juiz deste evento');
@@ -44,7 +48,7 @@ export class RegistrationService {
     const { event } = record;
     const { account } = principal;
     if (!account.playerId) throw incomplete();
-    if (event.judges.includes(account.id)) throw judgeRejection();
+    if (isJudgeOf(event, principal)) throw judgeRejection();
     const existing = await this.deps.registrations.get(event.id, account.id);
     // Removida com outro Player ID: saiu pela troca do ID (editar ou desfazer vínculo), não pelo ADM; volta pelo QR.
     if (existing?.removed && existing.playerId === account.playerId) throw removedRejection();
@@ -173,7 +177,7 @@ export class RegistrationService {
     if (!JOIN_STATUSES.includes(event.status)) throw closed();
     const { account } = principal;
     if (!account.playerId) throw incomplete();
-    if (event.judges.includes(account.id)) throw judgeRejection();
+    if (isJudgeOf(event, principal)) throw judgeRejection();
     const next: Registration = {
       ...registration,
       playerId: account.playerId,

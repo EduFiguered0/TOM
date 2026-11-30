@@ -44,6 +44,13 @@ describe('inscrição pelo QR só quando a conta está pronta', () => {
     expect(pending.takeIfReady({ playerId: '100001', nameReviewed: false })).toBeNull();
     expect(pending.takeIfReady({ playerId: '100001', nameReviewed: true })).toBe('ABCD2345');
   });
+
+  it('responsável sem Player ID, com jogador que tem Player ID, também usa o código', () => {
+    const pending = createPendingJoin(memory());
+    pending.save('ABCD2345');
+    expect(pending.takeIfReady({ playerId: null, nameReviewed: true, dependents: [{ playerId: null }] })).toBeNull();
+    expect(pending.takeIfReady({ playerId: null, nameReviewed: true, dependents: [{ playerId: '200001' }] })).toBe('ABCD2345');
+  });
 });
 
 describe('convite de juiz guardado durante o login', () => {

@@ -36,7 +36,8 @@ export const displayName = ({ firstName, lastName }: { firstName: string; lastNa
 /** Conta como o ADM vê ao desfazer um vínculo de Player ID. */
 export interface AccountResponse {
   id: string;
-  email: string;
+  /** null: dependente sem login (cadastrado pelo responsável). */
+  email: string | null;
   profile: ProfileDto;
   playerId: string | null;
   /** Juiz da equipe (marcado pelo ADM). */
@@ -61,6 +62,18 @@ export interface MeResponse extends AccountResponse {
   imageConsent: boolean;
   /** Campos que o ADM corrigiu e a pessoa ainda não viu: aviso só informativo. */
   adminChanges: PlayerFieldDto[];
+  /** Jogadores cadastrados nesta conta pelo responsável, em ordem alfabética. */
+  dependents: DependentDto[];
+}
+
+/** Jogador na conta do responsável: ele inscreve, reporta e cuida da foto pelas rotas `/dependents/{id}/…`. */
+export interface DependentDto {
+  id: string;
+  email: string | null;
+  profile: ProfileDto;
+  playerId: string | null;
+  photo: string | null;
+  imageConsent: boolean;
 }
 
 /** Dados do jogador que o ADM pode corrigir (o e-mail é o login e fica de fora). */
@@ -140,6 +153,16 @@ export const parseRegisterRequest = (body: unknown): RegisterRequest => {
     playerId: nullableString(root, 'playerId'),
   };
 };
+
+/** Responsável cadastra um jogador: mesmos dados do cadastro, e-mail opcional. */
+export interface CreateDependentRequest extends RegisterRequest {
+  email: string | null;
+}
+
+export const parseCreateDependentRequest = (body: unknown): CreateDependentRequest => ({
+  ...parseRegisterRequest(body),
+  email: nullableString(object(body, 'Corpo'), 'email'),
+});
 
 export const parsePlayerIdRequest = (body: unknown): PlayerIdRequest => ({
   playerId: field(object(body, 'Corpo'), 'playerId', 'string'),
@@ -342,12 +365,14 @@ export interface PlayerRowDto {
   playerId: string | null;
   /** Só o primeiro nome. */
   firstName: string;
-  /** `duk•••@gmail.com`. */
-  email: string;
+  /** `duk•••@gmail.com`; null: dependente sem login. */
+  email: string | null;
   /** `•••• 1234`; null sem telefone. */
   phone: string | null;
   /** Chave da foto visível; null sem foto (ou menor sem autorização). */
   photo: string | null;
+  /** Primeiro nome do responsável ("dependente de Fulano"); null em conta própria. */
+  guardian: string | null;
 }
 
 /** Jogador escolhido, para o ADM corrigir: nome completo e ano; e-mail e telefone continuam mascarados. */

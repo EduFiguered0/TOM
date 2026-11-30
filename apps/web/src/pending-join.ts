@@ -23,10 +23,12 @@ export const createPendingJoin = (storage: Storage, key = KEY) => ({
   },
   /**
    * Sem Player ID a inscrição seria recusada, e sem conferir o nome ela copiaria o nome separado automaticamente:
-   * o código fica guardado até o jogador resolver os dois.
+   * o código fica guardado até o jogador resolver os dois. Responsável sem Player ID usa o código se algum
+   * dependente dele tem Player ID.
    */
-  takeIfReady(me: { playerId: string | null; nameReviewed: boolean }): string | null {
-    return me.playerId && me.nameReviewed ? this.take() : null;
+  takeIfReady(me: { playerId: string | null; nameReviewed: boolean; dependents?: readonly { playerId: string | null }[] }): string | null {
+    const canPlay = me.playerId !== null || (me.dependents ?? []).some((d) => d.playerId !== null);
+    return canPlay && me.nameReviewed ? this.take() : null;
   },
 });
 

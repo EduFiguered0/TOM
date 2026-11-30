@@ -1,14 +1,23 @@
-import type { MeResponse } from '@tom/contracts';
+import type { MeResponse, ProfileDto } from '@tom/contracts';
 import { useMemo, useState } from 'preact/hooks';
-import type { Api } from '../api.js';
+import type { PlayerApi } from '../api.js';
 import { Avatar } from '../photo/avatar.js';
 import { createPhotoCache, needsImageConsent } from '../photo/photo-cache.js';
 import { shrinkPhoto } from '../photo/shrink.js';
 import { displayName } from '@tom/contracts';
 import { Feedback, ghost, label } from '../ui.js';
 
+interface Props {
+  /** A própria conta (`MeResponse`) ou um dependente. */
+  me: { photo: string | null; imageConsent: boolean; profile: ProfileDto };
+  api: PlayerApi;
+  onSaved: (me: MeResponse) => void;
+  /** Dependente: o texto fala do jogador, não de "você". */
+  dependent?: boolean;
+}
+
 /** Foto do perfil: aparece numa bolinha antes do nome na mesa (TV e celular do oponente). */
-export const PhotoCard = ({ me, api, onSaved }: { me: MeResponse; api: Api; onSaved: (me: MeResponse) => void }) => {
+export const PhotoCard = ({ me, api, onSaved, dependent = false }: Props) => {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const cache = useMemo(() => createPhotoCache(async (id) => {
@@ -38,8 +47,8 @@ export const PhotoCard = ({ me, api, onSaved }: { me: MeResponse; api: Api; onSa
       <div class="flex items-center gap-3">
         <Avatar photo={me.photo} name={displayName(me.profile)} cache={cache} class="size-16 text-[2rem]" />
         <div class="flex flex-col gap-1 text-sm">
-          <b>Sua foto</b>
-          <span class="text-muted">{hidden ? 'Só aparece na mesa com a autorização do responsável.' : 'Aparece antes do seu nome na mesa.'}</span>
+          <b>{dependent ? `Foto de ${me.profile.firstName}` : 'Sua foto'}</b>
+          <span class="text-muted">{hidden ? 'Só aparece na mesa com a autorização do responsável.' : dependent ? 'Aparece antes do nome na mesa.' : 'Aparece antes do seu nome na mesa.'}</span>
         </div>
       </div>
       <div class="flex flex-wrap gap-2">

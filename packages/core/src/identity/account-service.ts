@@ -32,7 +32,20 @@ export interface Principal {
   account: Account;
   /** null para jogador sem Player ID: entra, mas ainda não pode agir. */
   actor: Actor | null;
+  /** Agindo por um dependente: o responsável logado (quem de fato está no celular). */
+  guardian?: Account;
 }
+
+/** Cadastro de jogador pelo responsável; o e-mail é opcional. */
+export interface DependentInput {
+  profile: Profile;
+  playerId: string | null;
+  email: string | null;
+}
+
+const MAX_DEPENDENTS = 6;
+const ADULT_AGE = 18;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface AccountServiceDeps {
   accounts: AccountRepository;
@@ -328,7 +341,7 @@ export class AccountService {
       ? () => true
       : /^\d+$/.test(text)
         ? (a: Account) => a.playerId?.startsWith(text) === true
-        : (a: Account) => fold(fullName(a.profile)).includes(wanted) || a.email.includes(text.toLowerCase());
+        : (a: Account) => fold(fullName(a.profile)).includes(wanted) || a.email?.includes(text.toLowerCase());
     return byName((await this.deps.accounts.all()).filter(match)).slice(0, PLAYERS_LIMIT);
   }
 
@@ -336,6 +349,134 @@ export class AccountService {
   async listJudges(actor: Actor | null): Promise<Account[]> {
     requireAdmin(actor);
     return byName((await this.deps.accounts.all()).filter((a) => a.judge === true));
+  }
+
+  /**
+   * Responsável maior de idade cadastra um jogador na conta dele (sem login; e-mail opcional). O consentimento é
+   * obrigatório em qualquer idade: menor = responsável legal; adulto = a pessoa autorizou.
+   */
+  async createDependent(identity: Identity, input: DependentInput): Promise<Account> {
+    const now = this.deps.clock.now();
+    const { account: guardian } = await this.resolve(identity);
+    if (now.getUTCFullYear() - guardian.profile.birthYear < ADULT_AGE) {
+      throw new CommandRejected('forbidden', 'Só maiores de idade cadastram jogadores');
+    }
+    if (!input.profile.guardianConsent) throw new CommandRejected('invalid_input', 'Confirme a autorização para cadastrar este jogador');
+    const profile = validated(() => validProfile(input.profile, now));
+    const playerId = input.playerId?.trim() ? validated(() => toPlayerId(input.playerId ?? '')) : null;
+    const email = input.email?.trim() ? normalizeEmail(input.email) : null;
+    if (email !== null && !EMAIL.test(email)) throw new CommandRejected('invalid_input', 'E-mail inválido');
+    if ((await this.dependentsOfId(guardian.id)).length >= MAX_DEPENDENTS) {
+      throw new CommandRejected('invalid_input', `Limite de ${String(MAX_DEPENDENTS)} jogadores`);
+    }
+    if (email !== null && (await this.deps.accounts.findByEmail(email))) throw dependentEmailTaken();
+    const account: Account = {
+      id: this.deps.ids.next(),
+      email,
+      guardianId: guardian.id,
+      logins: [],
+      profile,
+      nameReviewed: true,
+      playerId,
+      activeSession: null,
+      createdAt: now,
+    };
+    const events: IdentityEventData[] = [
+      { type: 'dependent_created', guardianId: guardian.id },
+      ...(playerId ? [{ type: 'player_id_claimed' as const, playerId }] : []),
+    ];
+    try {
+      await this.deps.accounts.save(account, events.map((e) => this.event(account.id, self(identity), e)), 0);
+    } catch (e) {
+      if (e instanceof AccountConflictError) throw dependentEmailTaken();
+      if (e instanceof PlayerIdTakenError) throw takenRejection();
+      throw e;
+    }
+    return account;
+  }
+
+  /** Jogadores da conta do responsável logado, em ordem alfabética. */
+  async dependentsOf(identity: Identity): Promise<Account[]> {
+    return this.dependentsOfAccount((await this.resolve(identity)).account);
+  }
+
+  /** Jogadores de uma conta, em ordem alfabética. Menor não tem dependentes: nem consulta. */
+  async dependentsOfAccount(account: Account): Promise<Account[]> {
+    if (this.deps.clock.now().getUTCFullYear() - account.profile.birthYear < ADULT_AGE) return [];
+    return byName(await this.dependentsOfId(account.id));
+  }
+
+  /**
+   * O responsável age por um dependente direto (o vínculo não passa adiante). Recusa sem dizer se a conta existe.
+   * O ator grava quem estava no celular (`onBehalfOf`).
+   */
+  async actingAs(principal: Principal, accountId: string): Promise<Principal> {
+    const guardian = principal.account;
+    const record = await this.deps.accounts.get(accountId);
+    if (!record || record.account.guardianId !== guardian.id) throw notYours();
+    const { account } = record;
+    const actor: Actor | null = account.playerId
+      ? { role: 'player', accountId: account.id, playerId: account.playerId, onBehalfOf: guardian.id }
+      : null;
+    return { account, actor, guardian };
+  }
+
+  /** O responsável remove um jogador sem login da conta dele: perfil, travas e Player ID saem; a auditoria expira no TTL. */
+  async removeDependent(identity: Identity, accountId: string): Promise<void> {
+    const { guardian, record } = await this.ownDependent(identity, accountId);
+    if (record.account.logins.length > 0) {
+      throw new CommandRejected('invalid_input', 'Este jogador tem conta própria: desfaça o vínculo em vez de remover');
+    }
+    try {
+      await this.deps.accounts.remove(accountId, [this.event(accountId, self(identity), { type: 'dependent_removed', guardianId: guardian.id })], record.version);
+    } catch (e) {
+      if (e instanceof ConcurrencyError) throw new CommandRejected('concurrency', 'Muitas alterações simultâneas; tente de novo');
+      throw e;
+    }
+  }
+
+  /** Jogador da conta do responsável logado; recusa sem dizer se a conta existe. */
+  async dependentOf(identity: Identity, accountId: string): Promise<Account> {
+    return (await this.ownDependent(identity, accountId)).record.account;
+  }
+
+  /** O responsável põe, troca ou tira a foto do jogador (a imagem já foi gravada pelo PhotoService). */
+  async setDependentPhoto(identity: Identity, accountId: string, photoId: string | null): Promise<Account> {
+    await this.ownDependent(identity, accountId);
+    return this.execute(accountId, (current) => (
+      (current.photoId ?? null) === photoId ? null : { actor: self(identity), account: { ...current, photoId }, data: { type: 'photo_set', photoId } }
+    ));
+  }
+
+  /** Jogador cadastrado sem Player ID: o responsável informa depois. Para trocar, só o ADM. */
+  async claimDependentPlayerId(identity: Identity, accountId: string, playerId: string): Promise<Account> {
+    const value = validated(() => toPlayerId(playerId));
+    await this.ownDependent(identity, accountId);
+    return this.execute(accountId, (current) => {
+      if (current.playerId) throw new CommandRejected('player_id_set', 'O Player ID deste jogador já está cadastrado. Para trocar, procure o ADM.');
+      return { actor: self(identity), account: { ...current, playerId: value }, data: { type: 'player_id_claimed', playerId: value } };
+    });
+  }
+
+  /** Menor: o responsável autoriza (ou não) mostrar a foto do jogador nas mesas. */
+  async setDependentImageConsent(identity: Identity, accountId: string, consent: boolean): Promise<Account> {
+    await this.ownDependent(identity, accountId);
+    return this.execute(accountId, (current) => (
+      (current.imageConsent ?? false) === consent
+        ? null
+        : { actor: self(identity), account: { ...current, imageConsent: consent }, data: { type: 'image_consent_set', consent } }
+    ));
+  }
+
+  private async ownDependent(identity: Identity, accountId: string): Promise<{ guardian: Account; record: AccountRecord }> {
+    const { account: guardian } = await this.resolve(identity);
+    const record = await this.deps.accounts.get(accountId);
+    if (!record || record.account.guardianId !== guardian.id) throw notYours();
+    return { guardian, record };
+  }
+
+  private async dependentsOfId(guardianId: string): Promise<Account[]> {
+    return (await this.deps.accounts.all()).filter((a) => a.guardianId === guardianId);
   }
 
   private async holderOf(playerId: string): Promise<AccountRecord> {
@@ -400,5 +541,9 @@ const accountExists = () => new CommandRejected('account_exists', 'Esse e-mail j
 
 /** Senha num e-mail de conta existente: os logins de senha usam o e-mail como nome, então a conta é do Google. */
 const googleAccountExists = () => new CommandRejected('account_exists', 'Esse e-mail já tem conta pelo Google. Entre com o Google.');
+
+const dependentEmailTaken = () => new CommandRejected('account_exists', 'Esse e-mail já tem conta; use Ligar responsável');
+
+const notYours = () => new CommandRejected('forbidden', 'Este jogador não está na sua conta');
 
 const takenRejection = () => new CommandRejected('player_id_taken', 'Esse Player ID já está em uso, procure o ADM');

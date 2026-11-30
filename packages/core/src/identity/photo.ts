@@ -47,6 +47,8 @@ export interface PhotoServiceDeps {
     clearPhoto(actor: Actor | null, accountId: string): Promise<Account>;
     byId(accountId: string): Promise<Account | null>;
     resolveId(identity: Identity): Promise<string>;
+    dependentOf(identity: Identity, accountId: string): Promise<Account>;
+    setDependentPhoto(identity: Identity, accountId: string, photoId: string | null): Promise<Account>;
   };
   ids: IdGenerator;
   clock: Clock;
@@ -58,12 +60,28 @@ export class PhotoService {
 
   /** A imagem chega já recortada e reduzida pelo celular (128×128). */
   async upload(identity: Identity, dataUrl: string): Promise<Account> {
+    const id = await this.store(dataUrl, await this.deps.accounts.resolveId(identity));
+    return this.deps.accounts.setPhoto(identity, id);
+  }
+
+  /** O responsável põe ou troca a foto de um jogador da conta dele (confere o vínculo antes de gravar a imagem). */
+  async uploadForDependent(identity: Identity, accountId: string, dataUrl: string): Promise<Account> {
+    const owner = await this.deps.accounts.dependentOf(identity, accountId);
+    const id = await this.store(dataUrl, owner.id);
+    return this.deps.accounts.setDependentPhoto(identity, accountId, id);
+  }
+
+  removeForDependent(identity: Identity, accountId: string): Promise<Account> {
+    return this.deps.accounts.setDependentPhoto(identity, accountId, null);
+  }
+
+  private async store(dataUrl: string, owner: string): Promise<string> {
     if (dataUrl.length > MAX_LENGTH || !DATA_URL.test(dataUrl)) {
       throw new CommandRejected('invalid_input', 'Foto inválida ou grande demais');
     }
     const id = this.deps.ids.next();
-    await this.deps.photos.put(id, dataUrl, await this.deps.accounts.resolveId(identity));
-    return this.deps.accounts.setPhoto(identity, id);
+    await this.deps.photos.put(id, dataUrl, owner);
+    return id;
   }
 
   remove(identity: Identity): Promise<Account> {
@@ -75,15 +93,15 @@ export class PhotoService {
   }
 
   /**
-   * A imagem só abre se a chave ainda é a foto atual do dono e a foto ainda pode aparecer (o dono sempre vê a sua):
-   * trocar, remover ou retirar a autorização corta o acesso na hora, mesmo de quem já tinha a chave.
+   * A imagem só abre se a chave ainda é a foto atual do dono e a foto ainda pode aparecer (o dono e o responsável
+   * dele sempre veem): trocar, remover ou retirar a autorização corta o acesso na hora, mesmo de quem já tinha a chave.
    */
   async read(photoId: string, viewerAccountId: string): Promise<string | null> {
     const stored = await this.deps.photos.get(photoId);
     if (!stored) return null;
     const owner = await this.deps.accounts.byId(stored.owner);
     if (owner?.photoId !== photoId) return null;
-    if (viewerAccountId === owner.id) return stored.dataUrl;
+    if (viewerAccountId === owner.id || viewerAccountId === owner.guardianId) return stored.dataUrl;
     return visiblePhoto(owner, this.deps.clock.now()) === photoId ? stored.dataUrl : null;
   }
 }

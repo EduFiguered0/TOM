@@ -30,4 +30,6 @@ export interface AccountRepository {
   /** Todas as contas, para a busca da Equipe (são poucas: uma loja). */
   all(): Promise<Account[]>;
   save(account: Account, events: readonly IdentityEvent[], expectedVersion: number): Promise<number>;
+  /** Apaga a conta e as travas dela, gravando os eventos (que expiram no TTL). ConcurrencyError se a versão mudou. */
+  remove(id: string, events: readonly IdentityEvent[], expectedVersion: number): Promise<void>;
 }

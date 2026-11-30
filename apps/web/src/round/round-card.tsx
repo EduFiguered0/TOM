@@ -1,11 +1,11 @@
 import type { MyRoundResponse } from '@tom/contracts';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Api } from '../api.js';
+import type { PlayerApi } from '../api.js';
 import { bigPrimary, card, Feedback, muted, textButton, TONE } from '../ui.js';
 import { Avatar } from '../photo/avatar.js';
 import { createPhotoCache } from '../photo/photo-cache.js';
 import { roundClock } from '../tv/board.js';
-import { describeReport, reportOptions, seatMessage, type ReportOption } from './round.js';
+import { confirmText, describeReport, reportOptions, seatMessage, type ReportOption } from './round.js';
 
 /** A rodada só muda quando alguém reporta ou o TOM publica: 10 s é suficiente, e a tela também atualiza ao voltar para ela. */
 const POLL_MS = 10_000;
@@ -14,8 +14,16 @@ const DOT = { gray: 'bg-gray', orange: 'bg-orange', green: 'bg-green', red: 'bg-
 const BORDER = { gray: 'border-l-gray', orange: 'border-l-orange', green: 'border-l-green', red: 'border-l-red' } as const;
 const REPORT = { win: 'bg-accent text-accent-text', loss: 'bg-slate-600 text-white', draw: 'border border-line bg-panel text-text' } as const;
 
+interface Props {
+  /** A própria conta ou um dependente. */
+  api: PlayerApi;
+  me: { photo: string | null; name: string };
+  /** Mais de um jogador no celular: o cartão e a confirmação dizem o nome. */
+  named?: boolean;
+}
+
 /** Mesa, oponente, cronômetro e reporte do jogador. Sucesso só aparece depois do "ok" da API. */
-export const RoundCard = ({ api, me }: { api: Api; me: { photo: string | null; name: string } }) => {
+export const RoundCard = ({ api, me, named = false }: Props) => {
   const [data, setData] = useState<MyRoundResponse | null>(null);
   const photos = useMemo(() => createPhotoCache(async (id) => { const r = await api.photo(id); return r.ok ? r.body.photo : null; }), [api]);
   const [skew, setSkew] = useState(0);
@@ -61,12 +69,13 @@ export const RoundCard = ({ api, me }: { api: Api; me: { photo: string | null; n
     }
   };
 
+  const who = named ? <p class="m-0 text-xl font-extrabold">{me.name}</p> : null;
   const round = data?.round;
   if (!round) {
-    return <section class={card}><p class={muted}>{data ? 'A rodada aparece aqui quando o TOM publicar o pareamento.' : 'Carregando a rodada…'}</p></section>;
+    return <section class={card}>{who}<p class={muted}>{data ? 'A rodada aparece aqui quando o TOM publicar o pareamento.' : 'Carregando a rodada…'}</p></section>;
   }
 
-  const header = <p class={muted}>{round.tournament} · Rodada {round.round} · {round.division}</p>;
+  const header = <>{who}<p class={muted}>{round.tournament} · Rodada {round.round} · {round.division}</p></>;
   const seat = round.seat;
   if (seat.kind === 'not_checked_in') return <section class={card}>{header}<p class="m-0">Informe seu Player ID para ver a sua mesa e reportar.</p></section>;
   if (seat.kind === 'not_paired') {
@@ -90,7 +99,7 @@ export const RoundCard = ({ api, me }: { api: Api; me: { photo: string | null; n
         )}
       </div>
       <div class="flex items-center gap-2 text-lg">
-        <Avatar photo={me.photo} name={me.name} cache={photos} class="size-8 text-[2rem]" />você <span class="text-muted">x</span>
+        <Avatar photo={me.photo} name={me.name} cache={photos} class="size-8 text-[2rem]" />{named ? me.name : 'você'} <span class="text-muted">x</span>
         <Avatar photo={seat.opponentPhoto} name={seat.opponent} cache={photos} class="size-8 text-[2rem]" />{seat.opponent}
       </div>
       <div class="flex items-center gap-2">
@@ -108,7 +117,7 @@ export const RoundCard = ({ api, me }: { api: Api; me: { photo: string | null; n
       )}
       {choice && (
         <div class="flex flex-col gap-3 rounded-xl border border-dashed border-warn p-4">
-          <p class="m-0">Confirmar o resultado da <b>mesa {seat.table}</b>: <b>{choice.label}</b>?</p>
+          <p class="m-0 font-semibold">{confirmText(named ? me.name : null, seat.table, choice.label)}</p>
           <button type="button" class={bigPrimary} disabled={busy} onClick={() => { void send(); }}>{busy ? 'Enviando…' : 'Confirmar e enviar'}</button>
           <button type="button" class={textButton} disabled={busy} onClick={() => { setChoice(null); }}>Voltar</button>
         </div>

@@ -26,6 +26,7 @@ import type {
   PanelResponse,
   RegisterRequest,
   ReportDto,
+  CreateDependentRequest,
 } from '@tom/contracts';
 import type { Session } from '@tom/web-auth';
 
@@ -64,19 +65,40 @@ export const createApi = (session: Session, base = '/api', fetchFn: typeof fetch
     return response.ok ? { ok: true, status: response.status, body: data as T } : { ok: false, status: response.status, error: data as ErrorResponse };
   };
 
+  const photo = (id: string) => call<PhotoResponse>('GET', `/photos/${encodeURIComponent(id)}`);
+
+  /** O que a tela de um jogador usa: a própria conta (/me…) ou um dependente (/dependents/{id}/…). */
+  const player = (base: { join: string; event: string; round: string; report: string; photo: string; consent: string }) => ({
+    joinEvent: (code: string) => call<JoinResponse>('POST', `${base.join}/${encodeURIComponent(code)}`),
+    myEvent: () => call<MyEventResponse>('GET', base.event),
+    rejoinEvent: () => call<JoinResponse>('POST', `${base.event}/rejoin`),
+    myRound: () => call<MyRoundResponse>('GET', base.round),
+    report: (report: ReportDto) => call<MyRoundResponse>('POST', base.report, { report }),
+    setPhoto: (value: string | null) => call<MeResponse>('POST', base.photo, { photo: value }),
+    setImageConsent: (consent: boolean) => call<MeResponse>('POST', base.consent, { consent }),
+    photo,
+  });
+
+  const own = player({ join: '/join', event: '/me/event', round: '/round/me', report: '/round/report', photo: '/me/photo', consent: '/me/image-consent' });
+
   return {
+    ...own,
+    /** Dependente: mesmas ações do jogador, pelo responsável. */
+    dependent: (accountId: string) => {
+      const base = `/dependents/${encodeURIComponent(accountId)}`;
+      return {
+        ...player({ join: `${base}/join`, event: `${base}/event`, round: `${base}/round`, report: `${base}/round/report`, photo: `${base}/photo`, consent: `${base}/image-consent` }),
+        claimPlayerId: (playerId: string) => call<MeResponse>('POST', `${base}/player-id`, { playerId }),
+      };
+    },
+    createDependent: (request: CreateDependentRequest) => call<MeResponse>('POST', '/dependents', request),
+    removeDependent: (accountId: string) => call<MeResponse>('POST', `/dependents/${encodeURIComponent(accountId)}/remove`),
     me: () => call<MeResponse>('GET', '/me'),
     register: (request: RegisterRequest) => call<MeResponse>('POST', '/me', request),
     activateSession: (replace: boolean) => call<MeResponse>('POST', '/session', { replace }),
-    joinEvent: (code: string) => call<JoinResponse>('POST', `/join/${encodeURIComponent(code)}`),
-    myEvent: () => call<MyEventResponse>('GET', '/me/event'),
-    rejoinEvent: () => call<JoinResponse>('POST', '/me/event/rejoin'),
     claimPlayerId: (playerId: string) => call<MeResponse>('POST', '/me/player-id', { playerId }),
     confirmName: (firstName: string, lastName: string) => call<MeResponse>('POST', '/me/name', { firstName, lastName }),
     dismissAdminChanges: () => call<MeResponse>('POST', '/me/admin-changes/seen'),
-    setPhoto: (photo: string | null) => call<MeResponse>('POST', '/me/photo', { photo }),
-    setImageConsent: (consent: boolean) => call<MeResponse>('POST', '/me/image-consent', { consent }),
-    photo: (id: string) => call<PhotoResponse>('GET', `/photos/${encodeURIComponent(id)}`),
     removePlayerPhoto: (accountId: string) => call<PlayerRowDto>('POST', `/players/${encodeURIComponent(accountId)}/photo/remove`),
     players: (query: string) => call<PlayerRowDto[]>('POST', '/players/search', { query }),
     createInvite: () => call<InviteDto>('POST', '/staff/invites'),
@@ -109,8 +131,6 @@ export const createApi = (session: Session, base = '/api', fetchFn: typeof fetch
     judges: () => call<TeamMemberDto[]>('GET', '/staff/judges'),
     setJudge: (accountId: string, judge: boolean) =>
       call<TeamMemberDto>('POST', `/staff/accounts/${encodeURIComponent(accountId)}/judge`, { judge }),
-    myRound: () => call<MyRoundResponse>('GET', '/round/me'),
-    report: (report: ReportDto) => call<MyRoundResponse>('POST', '/round/report', { report }),
     board: () => call<BoardResponse>('GET', '/board'),
     startRound: (bestOf: 1 | 3, roundMinutes: number | null) => call<BoardResponse>('POST', '/round/start', { bestOf, roundMinutes }),
     panel: (round?: number) => call<PanelResponse>('GET', panelPath(round)),
@@ -126,3 +146,6 @@ export const createApi = (session: Session, base = '/api', fetchFn: typeof fetch
 };
 
 export type Api = ReturnType<typeof createApi>;
+
+/** Ações de um jogador na tela (a própria conta ou um dependente). */
+export type PlayerApi = ReturnType<Api['dependent']>;

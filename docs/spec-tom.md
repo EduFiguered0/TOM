@@ -158,7 +158,7 @@ Regras:
 - O jogador só reporta depois que o ADM inicia a rodada. Correção de reporte é um novo reporte do mesmo jogador: vale o último, e os anteriores ficam no histórico.
 - O pareamento pode ser republicado pelo TOM até a rodada começar; depois disso não muda mais (correção de pareamento no meio da rodada fica para evolução).
 - A rodada seguinte só pode ser iniciada com todas as keys da anterior marcadas como lançadas.
-- Um dispositivo por pessoa. Jogador sem celular: o ADM reporta por ele no painel. Se os dois jogadores da mesa estão sem celular, o ADM media e lança o resultado.
+- Um dispositivo por conta. Jogador sem celular: o responsável o cadastra como dependente e reporta por ele no próprio celular (um cartão por jogador, a confirmação diz o nome); sem responsável, o ADM reporta por ele no painel. Se os dois jogadores da mesa estão sem celular, o ADM media e lança o resultado.
 - Antes de o ADM iniciar a rodada, nenhuma mesa fica vermelha por tempo. Com conflito e tempo esgotado ao mesmo tempo, o motivo mostrado é o conflito.
 - Intentional draw só bate com intentional draw; contra um empate em games (ex.: 0x0) é conflito.
 
@@ -192,7 +192,7 @@ O celular precisa deixar claro quando um reporte **não** foi enviado. Nunca mos
 **Conta e Player ID.**
 
 - **[R4]** O jogador cria a conta online entrando com a **conta Google** ou com **e-mail e senha**. O cadastro com senha é confirmado na hora, sem código por e-mail (o e-mail não é verificado; risco aceito). O único e-mail enviado é o de "Esqueci minha senha".
-- Uma conta por e-mail; na v1 um responsável não gerencia mais de uma conta.
+- Uma conta por e-mail. **[2026-11-30]** Um adulto (18+) cadastra até 6 **dependentes** na própria conta (filhos, ou outra pessoa sem celular): conta sem login, com e-mail opcional, inscrita e reportada pelo responsável (o reporte grava `onBehalfOf`). E-mail opcional só para dependente sem login. Quem julga o evento não inscreve nem reporta por dependentes. O responsável remove o dependente (fora de evento em andamento). Design: `docs/superpowers/specs/2026-11-30-responsavel-dependentes-design.md`.
 - **[R4]** Quem entra pelo Google e também por e-mail e senha continua com uma conta só: no primeiro acesso pelo Google, a conta é encontrada pelo e-mail e o login do Google é ligado a ela. Como a senha não prova o e-mail, um login por senha nunca é ligado a uma conta existente ("Esse e-mail já tem conta"). Numa conta criada com senha, o primeiro acesso pelo Google prova o dono e retira os logins de senha: quem cadastrou o e-mail de outra pessoa perde o acesso. O Google só é aceito com e-mail verificado.
 - **[R5]** O Player ID trava na hora do cadastro: o primeiro a cadastrar fica com ele. Quem tenta um Player ID em uso vê "Esse Player ID já está em uso, procure o ADM". Conta sem Player ID (ex.: entrou pelo Google) informa depois; para trocar um Player ID já cadastrado, só o ADM.
 - **[R5]** Se alguém cadastrou o Player ID de outra pessoa, o ADM usa **"Desfazer vínculo"**: o Player ID sai da conta errada (que continua existindo, mas não age) e o dono verdadeiro pode cadastrá-lo. Fica registrado como evento de auditoria (autor, horário, conta afetada).
@@ -213,7 +213,7 @@ Dados guardados: nome, Player ID, e-mail, ano de nascimento (suficiente para as 
 O consentimento dado à Pokémon na criação do Player ID não cobre a base própria do organizador. O cadastro terá:
 
 - Um texto curto dizendo para que os dados são usados (organização do torneio, histórico de participações e ranking futuro, sem compartilhamento com terceiros).
-- Para menores, o checkbox "Sou o responsável legal por este jogador e autorizo o uso dos dados acima". Para menores de 12 anos o consentimento do responsável é obrigatório (LGPD, art. 14); na v1 cada conta usa um e-mail próprio, então um responsável com dois filhos usa dois e-mails.
+- Para menores, o checkbox "Sou o responsável legal por este jogador e autorizo o uso dos dados acima". Para menores de 12 anos o consentimento do responsável é obrigatório (LGPD, art. 14); o responsável com dois filhos cadastra os dois como dependentes na conta dele. Dependente adulto: "Esta pessoa autorizou que eu cadastre e use os dados dela para os torneios."
 - Um contato e uma opção para pedido de exclusão dos dados.
 
 **Retenção.** Todos os dados têm prazo de validade (TTL) de **24 meses**: a conta expira após 24 meses sem participar de evento, e os resultados expiram 24 meses após o torneio. O ranking futuro fica limitado a essa janela. Pedido de exclusão apaga antes do prazo.
@@ -309,7 +309,7 @@ Fora de escopo:
 - Escrever no TOM ou no `.tdf`. O lançamento das keys no TOM continua manual.
 - Substituir o TOM ou o envio oficial de resultados para a Pokémon.
 - Funcionamento offline no dia do evento (substituído pela contingência com 4G e guia de papel).
-- SMS e responsável com várias contas (v1).
+- SMS (v1). Ligar a conta própria de um adolescente ao responsável e entregar a conta ao dependente: próximos itens do design de dependentes.
 
 ## Registro de decisões
 
@@ -321,7 +321,7 @@ Fora de escopo:
 | 2 | HTTP na rede local | HTTPS desde o início |
 | 3 | Celular vinculado ao Player ID digitado no cadastro | Conta com e-mail verificado; vínculo com Player ID confirmado pelo ADM no primeiro check-in |
 | 4 | Sem regra de sessão | Sessão única por conta; dispositivo novo exige código por e-mail e revoga o anterior |
-| 5 | Um dispositivo reporta por vários jogadores (pai com dois filhos) | Um dispositivo por pessoa; sem celular, o ADM reporta e media |
+| 5 | Um dispositivo reporta por vários jogadores (pai com dois filhos) | Um dispositivo por conta; o responsável reporta pelos dependentes cadastrados na conta dele (2026-11-30); sem responsável, o ADM reporta e media |
 | 6 | Resultado V/D/E | Placar de games; ID, DGL e vitória por ausência/drop |
 | 7 | Jogador corrige até a validação | Verde trava para o jogador; key lançada trava em definitivo; juiz e ADM corrigem via override |
 | 8 | Vermelho só sai pelo juiz | Vermelho por tempo ou conflito volta a verde sozinho com reportes coerentes |

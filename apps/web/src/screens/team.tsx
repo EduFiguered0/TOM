@@ -48,7 +48,7 @@ export const TeamCard = ({ api }: { api: Api }) => {
     <tr key={account.id} class="border-b border-line">
       <td class="py-2 pr-2 font-semibold">{account.firstName}</td>
       <td class="py-2 pr-2 text-muted">{account.playerId ?? 'sem Player ID'}</td>
-      <td class="py-2 pr-2 text-muted">{account.email}</td>
+      <td class="py-2 pr-2 text-muted">{account.email ?? 'sem e-mail'}</td>
       <td class="py-2 text-right">
         <button type="button" class={linkButton} disabled={busy} onClick={() => { toggle(account); }}>
           {account.judge ? 'Tirar da equipe' : 'Marcar como juiz'}

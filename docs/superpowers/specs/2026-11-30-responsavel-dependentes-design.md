@@ -53,7 +53,7 @@ Data: 2026-11-30. Origem: evento do fim de semana (pai com 2 filhos e um celular
 **Modelo.** O dependente é uma `Account` comum (reaproveita trava de Player ID, foto, inscrição, TTL, edição pelo ADM, lista de jogadores) com:
 
 - `guardianId: string | null` — conta do responsável.
-- `email: string | null` — **opcional para qualquer conta com responsável** (usuário). O responsável pode informar o e-mail do dependente no cadastro ou deixar em branco. Continua único: e-mail que já tem conta é recusado ("Esse e-mail já tem conta; use Ligar responsável").
+- `email: string | null` — **opcional só para dependente sem login** (usuário); dependente com conta própria ativa (itens 3 e 4) tem e-mail obrigatório. O responsável pode informar o e-mail do dependente no cadastro ou deixar em branco. Continua único: e-mail que já tem conta é recusado ("Esse e-mail já tem conta; use Ligar responsável").
 - `logins` pode ficar vazio (`activeSession: null`). Conta sem responsável continua exigindo e-mail e login, como hoje.
 - Novos eventos de identidade: `dependent_created` (no dependente, ator = responsável), `guardian_linked` / `guardian_unlinked`.
 
