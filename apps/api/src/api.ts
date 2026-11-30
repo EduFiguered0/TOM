@@ -169,17 +169,19 @@ const toAccount = (account: Account): AccountResponse => ({
 });
 
 /** Guia Jogadores: mascarado aqui, no servidor. */
-const toPlayerRow = (account: Account): PlayerRowDto => ({
+/** `guardian`: primeiro nome do responsável, para o ADM ver "dependente de Fulano". */
+const toPlayerRow = (account: Account, guardian: string | null = null): PlayerRowDto => ({
   id: account.id,
   playerId: account.playerId,
   firstName: account.profile.firstName,
   email: account.email === null ? null : maskEmail(account.email),
   phone: maskPhone(account.profile.phone),
   photo: visiblePhoto(account, new Date()),
+  guardian,
 });
 
-const toPlayerDetail = (account: Account): PlayerDetailDto => ({
-  ...toPlayerRow(account),
+const toPlayerDetail = (account: Account, guardian: string | null = null): PlayerDetailDto => ({
+  ...toPlayerRow(account, guardian),
   lastName: account.profile.lastName,
   birthYear: account.profile.birthYear,
 });
@@ -327,6 +329,9 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
     if (!record) throw new CommandRejected('event_not_found', 'Evento não encontrado');
     return record.event;
   };
+  const guardianName = async (account: Account) => (account.guardianId ? (await accounts.byId(account.guardianId))?.profile.firstName ?? null : null);
+  const playerRow = async (account: Account) => toPlayerRow(account, await guardianName(account));
+  const playerDetail = async (account: Account) => toPlayerDetail(account, await guardianName(account));
   const isJudging = async (principal: Principal) => staffActor(principal, await currentEvent())?.role === 'judge';
   const me = async (principal: Principal) => toMe(principal, await isJudging(principal), await accounts.dependentsOfAccount(principal.account));
   /** Evento ativo para o painel; sem ele, o último evento (para reexibir a classificação na TV). */
@@ -444,7 +449,7 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
       method: 'GET', path: new RegExp(`^/player-ids/${PLAYER_ID}$`),
       handle: async ({ identity, params: [pid = ''] }) => {
         const { actor } = await accounts.authenticate(identity);
-        return { status: 200, body: toPlayerRow(await accounts.findByPlayerId(actor, pid)) };
+        return { status: 200, body: await playerRow(await accounts.findByPlayerId(actor, pid)) };
       },
     },
     {
@@ -474,7 +479,7 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
       method: 'POST', path: new RegExp(`^/players/${ACCOUNT_ID}/photo/remove$`),
       handle: async ({ identity, params: [accountId = ''] }) => {
         const { actor } = await accounts.authenticate(identity);
-        return { status: 200, body: toPlayerRow(await photos.removeByAdmin(actor, accountId)) };
+        return { status: 200, body: await playerRow(await photos.removeByAdmin(actor, accountId)) };
       },
     },
     {
@@ -483,7 +488,7 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
         await requireAdmin(identity);
         const account = await accounts.byId(accountId);
         if (!account) throw new CommandRejected('account_not_found', 'Conta não cadastrada');
-        return { status: 200, body: toPlayerDetail(account) };
+        return { status: 200, body: await playerDetail(account) };
       },
     },
     {
@@ -496,7 +501,7 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
         // Player ID trocado: a inscrição antiga saiu do evento ativo, como no "Desfazer vínculo".
         const active = await events.active();
         if (active && before?.playerId !== account.playerId) await registrations.dropAccount(active.id, account.id);
-        return { status: 200, body: toPlayerDetail(account) };
+        return { status: 200, body: await playerDetail(account) };
       },
     },
     {
@@ -504,7 +509,7 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
       handle: async ({ request, identity }) => {
         const { query } = parseSearchRequest(jsonBody(request));
         const { actor } = await accounts.authenticate(identity);
-        return { status: 200, body: (await accounts.players(actor, query)).map(toPlayerRow) };
+        return { status: 200, body: await Promise.all((await accounts.players(actor, query)).map(playerRow)) };
       },
     },
     {
@@ -515,7 +520,7 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
         // A conta errada sai também do evento ativo.
         const active = await events.active();
         if (active) await registrations.dropAccount(active.id, account.id);
-        return { status: 200, body: toPlayerRow(account) };
+        return { status: 200, body: await playerRow(account) };
       },
     },
     {

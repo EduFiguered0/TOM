@@ -23,6 +23,12 @@ export const PrivacyPage = () => {
         <p>Os dados são apagados depois de 24 meses sem participar de nenhum evento.</p>
         <h2>Menores de idade</h2>
         <p>O cadastro de menores de 18 anos precisa da autorização do responsável legal.</p>
+        <p>
+          Um adulto pode cadastrar outros jogadores na própria conta (filhos, ou alguém sem celular), com a autorização do
+          responsável legal ou da própria pessoa. Ele inscreve e reporta por esses jogadores e pode removê-los a qualquer
+          momento: o cadastro sai na hora, e o que sobrar (histórico de eventos e foto) deixa de aparecer e é apagado no
+          prazo de 24 meses.
+        </p>
         <h2>Seus direitos</h2>
         <p>
           Você pode pedir acesso, correção ou exclusão dos seus dados pelo direct do Instagram{' '}

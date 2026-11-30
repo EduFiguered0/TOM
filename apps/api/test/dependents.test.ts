@@ -106,4 +106,15 @@ describe('responsável e dependentes na API', () => {
     expect((photo.body as MeResponse).dependents[0]?.photo).toEqual(expect.any(String));
     expect((await call('GET', '/me', 'pai:c1')).body).toMatchObject({ photo: null });
   });
+
+  it('ADM vê de quem o jogador é dependente (lista e detalhe)', async () => {
+    const { call } = await withEvent();
+    await register(call, 'pai:c1');
+    const { id } = await addDependent(call, 'pai:c1', '200001');
+    const rows = (await call('POST', '/players/search', 'adm:a1:admin', { query: '200001' })).body as { id: string; guardian: string | null; email: string | null }[];
+    expect(rows).toEqual([expect.objectContaining({ id, guardian: 'Ana', email: null })]);
+    expect((await call('GET', `/players/${id}`, 'adm:a1:admin')).body).toMatchObject({ guardian: 'Ana' });
+    const own = (await call('POST', '/players/search', 'adm:a1:admin', { query: 'pai@' })).body as { guardian: string | null }[];
+    expect(own[0]?.guardian).toBeNull();
+  });
 });

@@ -371,6 +371,8 @@ export interface PlayerRowDto {
   phone: string | null;
   /** Chave da foto visível; null sem foto (ou menor sem autorização). */
   photo: string | null;
+  /** Primeiro nome do responsável ("dependente de Fulano"); null em conta própria. */
+  guardian: string | null;
 }
 
 /** Jogador escolhido, para o ADM corrigir: nome completo e ano; e-mail e telefone continuam mascarados. */
