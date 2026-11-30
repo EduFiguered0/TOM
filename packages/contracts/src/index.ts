@@ -62,6 +62,18 @@ export interface MeResponse extends AccountResponse {
   imageConsent: boolean;
   /** Campos que o ADM corrigiu e a pessoa ainda não viu: aviso só informativo. */
   adminChanges: PlayerFieldDto[];
+  /** Jogadores cadastrados nesta conta pelo responsável, em ordem alfabética. */
+  dependents: DependentDto[];
+}
+
+/** Jogador na conta do responsável: ele inscreve, reporta e cuida da foto pelas rotas `/dependents/{id}/…`. */
+export interface DependentDto {
+  id: string;
+  email: string | null;
+  profile: ProfileDto;
+  playerId: string | null;
+  photo: string | null;
+  imageConsent: boolean;
 }
 
 /** Dados do jogador que o ADM pode corrigir (o e-mail é o login e fica de fora). */
@@ -141,6 +153,16 @@ export const parseRegisterRequest = (body: unknown): RegisterRequest => {
     playerId: nullableString(root, 'playerId'),
   };
 };
+
+/** Responsável cadastra um jogador: mesmos dados do cadastro, e-mail opcional. */
+export interface CreateDependentRequest extends RegisterRequest {
+  email: string | null;
+}
+
+export const parseCreateDependentRequest = (body: unknown): CreateDependentRequest => ({
+  ...parseRegisterRequest(body),
+  email: nullableString(object(body, 'Corpo'), 'email'),
+});
 
 export const parsePlayerIdRequest = (body: unknown): PlayerIdRequest => ({
   playerId: field(object(body, 'Corpo'), 'playerId', 'string'),

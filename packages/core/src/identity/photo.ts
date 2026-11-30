@@ -47,6 +47,8 @@ export interface PhotoServiceDeps {
     clearPhoto(actor: Actor | null, accountId: string): Promise<Account>;
     byId(accountId: string): Promise<Account | null>;
     resolveId(identity: Identity): Promise<string>;
+    dependentOf(identity: Identity, accountId: string): Promise<Account>;
+    setDependentPhoto(identity: Identity, accountId: string, photoId: string | null): Promise<Account>;
   };
   ids: IdGenerator;
   clock: Clock;
@@ -58,12 +60,28 @@ export class PhotoService {
 
   /** A imagem chega já recortada e reduzida pelo celular (128×128). */
   async upload(identity: Identity, dataUrl: string): Promise<Account> {
+    const id = await this.store(dataUrl, await this.deps.accounts.resolveId(identity));
+    return this.deps.accounts.setPhoto(identity, id);
+  }
+
+  /** O responsável põe ou troca a foto de um jogador da conta dele (confere o vínculo antes de gravar a imagem). */
+  async uploadForDependent(identity: Identity, accountId: string, dataUrl: string): Promise<Account> {
+    const owner = await this.deps.accounts.dependentOf(identity, accountId);
+    const id = await this.store(dataUrl, owner.id);
+    return this.deps.accounts.setDependentPhoto(identity, accountId, id);
+  }
+
+  removeForDependent(identity: Identity, accountId: string): Promise<Account> {
+    return this.deps.accounts.setDependentPhoto(identity, accountId, null);
+  }
+
+  private async store(dataUrl: string, owner: string): Promise<string> {
     if (dataUrl.length > MAX_LENGTH || !DATA_URL.test(dataUrl)) {
       throw new CommandRejected('invalid_input', 'Foto inválida ou grande demais');
     }
     const id = this.deps.ids.next();
-    await this.deps.photos.put(id, dataUrl, await this.deps.accounts.resolveId(identity));
-    return this.deps.accounts.setPhoto(identity, id);
+    await this.deps.photos.put(id, dataUrl, owner);
+    return id;
   }
 
   remove(identity: Identity): Promise<Account> {

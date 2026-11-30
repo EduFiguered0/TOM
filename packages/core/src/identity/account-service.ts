@@ -397,7 +397,13 @@ export class AccountService {
 
   /** Jogadores da conta do responsável logado, em ordem alfabética. */
   async dependentsOf(identity: Identity): Promise<Account[]> {
-    return byName(await this.dependentsOfId((await this.resolve(identity)).account.id));
+    return this.dependentsOfAccount((await this.resolve(identity)).account);
+  }
+
+  /** Jogadores de uma conta, em ordem alfabética. Menor não tem dependentes: nem consulta. */
+  async dependentsOfAccount(account: Account): Promise<Account[]> {
+    if (this.deps.clock.now().getUTCFullYear() - account.profile.birthYear < ADULT_AGE) return [];
+    return byName(await this.dependentsOfId(account.id));
   }
 
   /**
@@ -417,9 +423,7 @@ export class AccountService {
 
   /** O responsável remove um jogador sem login da conta dele: perfil, travas e Player ID saem; a auditoria expira no TTL. */
   async removeDependent(identity: Identity, accountId: string): Promise<void> {
-    const { account: guardian } = await this.resolve(identity);
-    const record = await this.deps.accounts.get(accountId);
-    if (!record || record.account.guardianId !== guardian.id) throw notYours();
+    const { guardian, record } = await this.ownDependent(identity, accountId);
     if (record.account.logins.length > 0) {
       throw new CommandRejected('invalid_input', 'Este jogador tem conta própria: desfaça o vínculo em vez de remover');
     }
@@ -429,6 +433,36 @@ export class AccountService {
       if (e instanceof ConcurrencyError) throw new CommandRejected('concurrency', 'Muitas alterações simultâneas; tente de novo');
       throw e;
     }
+  }
+
+  /** Jogador da conta do responsável logado; recusa sem dizer se a conta existe. */
+  async dependentOf(identity: Identity, accountId: string): Promise<Account> {
+    return (await this.ownDependent(identity, accountId)).record.account;
+  }
+
+  /** O responsável põe, troca ou tira a foto do jogador (a imagem já foi gravada pelo PhotoService). */
+  async setDependentPhoto(identity: Identity, accountId: string, photoId: string | null): Promise<Account> {
+    await this.ownDependent(identity, accountId);
+    return this.execute(accountId, (current) => (
+      (current.photoId ?? null) === photoId ? null : { actor: self(identity), account: { ...current, photoId }, data: { type: 'photo_set', photoId } }
+    ));
+  }
+
+  /** Menor: o responsável autoriza (ou não) mostrar a foto do jogador nas mesas. */
+  async setDependentImageConsent(identity: Identity, accountId: string, consent: boolean): Promise<Account> {
+    await this.ownDependent(identity, accountId);
+    return this.execute(accountId, (current) => (
+      (current.imageConsent ?? false) === consent
+        ? null
+        : { actor: self(identity), account: { ...current, imageConsent: consent }, data: { type: 'image_consent_set', consent } }
+    ));
+  }
+
+  private async ownDependent(identity: Identity, accountId: string): Promise<{ guardian: Account; record: AccountRecord }> {
+    const { account: guardian } = await this.resolve(identity);
+    const record = await this.deps.accounts.get(accountId);
+    if (!record || record.account.guardianId !== guardian.id) throw notYours();
+    return { guardian, record };
   }
 
   private async dependentsOfId(guardianId: string): Promise<Account[]> {

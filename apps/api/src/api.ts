@@ -15,6 +15,7 @@ import {
   parsePlayerIdRequest,
   parseStaffReportRequest,
   parseRegisterRequest,
+  parseCreateDependentRequest,
   parseReportRequest,
   parseStartRoundRequest,
   parseSessionRequest,
@@ -25,6 +26,8 @@ import {
   parseUploadRequest,
   type AccountResponse,
   type ActiveEventResponse,
+  type DependentDto,
+  type ReportDto,
   type EventDto,
   type InviteDto,
   type JoinResponse,
@@ -183,7 +186,17 @@ const toPlayerDetail = (account: Account): PlayerDetailDto => ({
 
 const toTeamMember = (account: Account): TeamMemberDto => ({ ...toPlayerRow(account), judge: account.judge === true });
 
-const toMe = ({ account, actor }: Principal, judging: boolean): MeResponse => ({
+/** O responsável sempre vê a foto dos jogadores dele (como a pessoa vê a própria). */
+const toDependent = (account: Account): DependentDto => ({
+  id: account.id,
+  email: account.email,
+  profile: toAccount(account).profile,
+  playerId: account.playerId,
+  photo: account.photoId ?? null,
+  imageConsent: account.imageConsent === true,
+});
+
+const toMe = ({ account, actor }: Principal, judging: boolean, dependents: Account[]): MeResponse => ({
   ...toAccount(account),
   role: actor?.role === 'admin' ? 'admin' : 'player',
   canAct: actor !== null,
@@ -193,6 +206,7 @@ const toMe = ({ account, actor }: Principal, judging: boolean): MeResponse => ({
   photo: account.photoId ?? null,
   imageConsent: account.imageConsent === true,
   adminChanges: account.adminChanges ?? [],
+  dependents: dependents.map(toDependent),
 });
 
 /** `withCode`: só o ADM recebe o código do QR (a TV mostra no QR; o resto não precisa). */
@@ -314,7 +328,7 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
     return record.event;
   };
   const isJudging = async (principal: Principal) => staffActor(principal, await currentEvent())?.role === 'judge';
-  const me = async (principal: Principal) => toMe(principal, await isJudging(principal));
+  const me = async (principal: Principal) => toMe(principal, await isJudging(principal), await accounts.dependentsOfAccount(principal.account));
   /** Evento ativo para o painel; sem ele, o último evento (para reexibir a classificação na TV). */
   const activeResponse = async (): Promise<ActiveEventResponse> => {
     const event = await events.active();
@@ -354,30 +368,15 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
     },
     {
       method: 'POST', path: new RegExp(`^/join/${EVENT_CODE}$`),
-      handle: async ({ identity, params: [code = ''] }) => {
-        const principal = await accounts.authenticate(identity);
-        const { event, registration } = await registrations.join(principal, code);
-        return { status: 200, body: { event: toEvent(event), registration: ownRegistration(await registrationOf(registration, event)) } satisfies JoinResponse };
-      },
+      handle: async ({ identity, params: [code = ''] }) => joinAs(await accounts.authenticate(identity), code),
     },
     {
       method: 'GET', path: /^\/me\/event$/,
-      handle: async ({ identity }) => {
-        const mine = await registrations.mine(await accounts.authenticate(identity));
-        const body: MyEventResponse = {
-          event: mine ? toEvent(mine.event) : null,
-          registration: mine?.registration ? ownRegistration(await registrationOf(mine.registration, mine.event)) : null,
-          placement: mine?.registration && !mine.registration.removed ? await placementOf(mine.event, mine.registration.playerId) : null,
-        };
-        return { status: 200, body };
-      },
+      handle: async ({ identity }) => myEventOf(await accounts.authenticate(identity)),
     },
     {
       method: 'POST', path: /^\/me\/event\/rejoin$/,
-      handle: async ({ identity }) => {
-        const { event, registration } = await registrations.rejoin(await accounts.authenticate(identity));
-        return { status: 200, body: { event: toEvent(event), registration: ownRegistration(await registrationOf(registration, event)) } satisfies JoinResponse };
-      },
+      handle: async ({ identity }) => rejoinAs(await accounts.authenticate(identity)),
     },
     {
       method: 'POST', path: new RegExp(`^/invites/${INVITE_CODE}/accept$`),
@@ -704,33 +703,130 @@ export const createApi = ({ tokens, emails, accounts, events, ingest, board, rou
     return null;
   };
 
+  /* Rotas de jogador, por principal: a própria conta (/me…) ou o dependente (/dependents/{id}/…). */
+
+  const joinAs = async (principal: Principal, code: string): Promise<HttpResponse> => {
+    const { event, registration } = await registrations.join(principal, code);
+    return { status: 200, body: { event: toEvent(event), registration: ownRegistration(await registrationOf(registration, event)) } satisfies JoinResponse };
+  };
+
+  const myEventOf = async (principal: Principal): Promise<HttpResponse> => {
+    const mine = await registrations.mine(principal);
+    const body: MyEventResponse = {
+      event: mine ? toEvent(mine.event) : null,
+      registration: mine?.registration ? ownRegistration(await registrationOf(mine.registration, mine.event)) : null,
+      placement: mine?.registration && !mine.registration.removed ? await placementOf(mine.event, mine.registration.playerId) : null,
+    };
+    return { status: 200, body };
+  };
+
+  const rejoinAs = async (principal: Principal): Promise<HttpResponse> => {
+    const { event, registration } = await registrations.rejoin(principal);
+    return { status: 200, body: { event: toEvent(event), registration: ownRegistration(await registrationOf(registration, event)) } satisfies JoinResponse };
+  };
+
+  const myRoundOf = async (actor: Principal['actor']): Promise<HttpResponse> => {
+    const current = await activeRound();
+    const state = current ? await reader.state(current.ref) : null;
+    const opponent = opponentOf(state, actor);
+    return { status: 200, body: myRound(state, actor, clock.now(), opponent ? await photoOf(opponent) : null) };
+  };
+
+  /** Reporte pela mesa de `principal`. `onDevice` é quem está no celular: quem julga o evento não joga nele, nem reporta pelos filhos. */
+  const reportAs = async (principal: Principal, onDevice: Principal, report: ReportDto): Promise<HttpResponse> => {
+    const { actor } = principal;
+    if (await isJudging(onDevice)) throw new CommandRejected('forbidden', 'Você é juiz deste evento');
+    if (actor?.role !== 'player') throw new CommandRejected('forbidden', 'Informe seu Player ID para reportar pela própria mesa');
+    const ref = await currentRef();
+    // A mesa do jogador não muda depois do pareamento: dá para usar o cache; o reporte em si relê o estado.
+    const table = (await reader.state(ref)).tables.find((t) => t.player1.playerId === actor.playerId || t.player2.playerId === actor.playerId);
+    if (!table) throw new CommandRejected('not_your_table', 'Você não está em nenhuma mesa desta rodada');
+    const state = reader.remember(await rounds.submitReport(actor, ref, { table: table.table, report }));
+    const opponent = opponentOf(state, actor);
+    return { status: 200, body: myRound(state, actor, clock.now(), opponent ? await photoOf(opponent) : null) };
+  };
+
+  /** O responsável logado e o principal do dependente (recusa se o jogador não é dele). */
+  const asDependent = async (identity: Identity, accountId: string) => {
+    const guardian = await accounts.authenticate(identity);
+    return { guardian, acting: await accounts.actingAs(guardian, accountId) };
+  };
+
+  const DEPENDENT = `^/dependents/${ACCOUNT_ID}`;
+  const dependentRoutes: Route[] = [
+    {
+      method: 'POST', path: /^\/dependents$/,
+      handle: async ({ request, identity }) => {
+        await accounts.authenticate(identity);
+        await accounts.createDependent(identity, parseCreateDependentRequest(jsonBody(request)));
+        return { status: 201, body: await me(await accounts.authenticate(identity)) };
+      },
+    },
+    {
+      method: 'POST', path: new RegExp(`${DEPENDENT}/remove$`),
+      handle: async ({ identity, params: [id = ''] }) => {
+        const { guardian, acting } = await asDependent(identity, id);
+        // Sair no meio do evento tiraria o jogador de uma mesa: só depois, ou pelo ADM.
+        const mine = await registrations.mine(acting);
+        if (mine?.registration && !mine.registration.removed) throw new CommandRejected('event_state', 'Remova depois do evento ou peça ao ADM');
+        await accounts.removeDependent(identity, id);
+        return { status: 200, body: await me(guardian) };
+      },
+    },
+    {
+      method: 'POST', path: new RegExp(`${DEPENDENT}/join/${EVENT_CODE}$`),
+      handle: async ({ identity, params: [id = '', code = ''] }) => joinAs((await asDependent(identity, id)).acting, code),
+    },
+    {
+      method: 'GET', path: new RegExp(`${DEPENDENT}/event$`),
+      handle: async ({ identity, params: [id = ''] }) => myEventOf((await asDependent(identity, id)).acting),
+    },
+    {
+      method: 'POST', path: new RegExp(`${DEPENDENT}/event/rejoin$`),
+      handle: async ({ identity, params: [id = ''] }) => rejoinAs((await asDependent(identity, id)).acting),
+    },
+    {
+      method: 'GET', path: new RegExp(`${DEPENDENT}/round$`),
+      handle: async ({ identity, params: [id = ''] }) => myRoundOf((await asDependent(identity, id)).acting.actor),
+    },
+    {
+      method: 'POST', path: new RegExp(`${DEPENDENT}/round/report$`),
+      handle: async ({ request, identity, params: [id = ''] }) => {
+        const { guardian, acting } = await asDependent(identity, id);
+        return reportAs(acting, guardian, parseReportRequest(jsonBody(request)).report);
+      },
+    },
+    {
+      method: 'POST', path: new RegExp(`${DEPENDENT}/photo$`),
+      handle: async ({ request, identity, params: [id = ''] }) => {
+        const { photo } = parsePhotoRequest(jsonBody(request));
+        const { guardian } = await asDependent(identity, id);
+        if (photo === null) await photos.removeForDependent(identity, id); else await photos.uploadForDependent(identity, id, photo);
+        return { status: 200, body: await me(guardian) };
+      },
+    },
+    {
+      method: 'POST', path: new RegExp(`${DEPENDENT}/image-consent$`),
+      handle: async ({ request, identity, params: [id = ''] }) => {
+        const { consent } = parseImageConsentRequest(jsonBody(request));
+        const { guardian } = await asDependent(identity, id);
+        await accounts.setDependentImageConsent(identity, id, consent);
+        return { status: 200, body: await me(guardian) };
+      },
+    },
+  ];
+  routes.push(...dependentRoutes);
+
   const roundRoutes: Route[] = [
     {
       method: 'GET', path: /^\/round\/me$/,
-      handle: async ({ identity }) => {
-        const { actor } = await accounts.authenticate(identity);
-        const current = await activeRound();
-        const state = current ? await reader.state(current.ref) : null;
-        const opponent = opponentOf(state, actor);
-        return { status: 200, body: myRound(state, actor, clock.now(), opponent ? await photoOf(opponent) : null) };
-      },
+      handle: async ({ identity }) => myRoundOf((await accounts.authenticate(identity)).actor),
     },
     {
       method: 'POST', path: /^\/round\/report$/,
       handle: async ({ request, identity }) => {
-        const { report } = parseReportRequest(jsonBody(request));
         const principal = await accounts.authenticate(identity);
-        const { actor } = principal;
-        // Quem julga o evento não joga nele.
-        if (await isJudging(principal)) throw new CommandRejected('forbidden', 'Você é juiz deste evento');
-        if (actor?.role !== 'player') throw new CommandRejected('forbidden', 'Informe seu Player ID para reportar pela própria mesa');
-        const ref = await currentRef();
-        // A mesa do jogador não muda depois do pareamento: dá para usar o cache; o reporte em si relê o estado.
-        const table = (await reader.state(ref)).tables.find((t) => t.player1.playerId === actor.playerId || t.player2.playerId === actor.playerId);
-        if (!table) throw new CommandRejected('not_your_table', 'Você não está em nenhuma mesa desta rodada');
-        const state = reader.remember(await rounds.submitReport(actor, ref, { table: table.table, report }));
-        const opponent = opponentOf(state, actor);
-        return { status: 200, body: myRound(state, actor, clock.now(), opponent ? await photoOf(opponent) : null) };
+        return reportAs(principal, principal, parseReportRequest(jsonBody(request)).report);
       },
     },
     {
